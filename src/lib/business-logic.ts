@@ -3,7 +3,7 @@
  * All campaign extension, postcard date, and budget forecasting logic lives here.
  */
 
-import { prisma } from "./prisma";
+import { prisma, Prisma } from "./prisma";
 import { addDays, startOfMonth, endOfMonth, differenceInDays, format, parseISO } from "date-fns";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -600,7 +600,7 @@ export async function generateActionsForNewTrigger(params: {
   if (!campaign) return;
 
   const typeLabel = thanksioListName ?? campaignTypeLabel(campaignType ?? "");
-  const actions: Parameters<typeof prisma.actionItem.createMany>[0]["data"] = [];
+  const actions: Prisma.ActionItemCreateManyInput[] = [];
 
   // Always: add address to Thanks.io
   actions.push({

@@ -58,7 +58,7 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
         <div>
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl font-bold text-gray-900">
-              ZIP {campaign.zipCode} — {campaignTypeLabel(campaign.campaignType)}
+              ZIP {campaign.zipCode} — {campaignTypeLabel(campaign.campaignType ?? "")}
             </h1>
             <StatusBadge status={campaign.status} />
             <ExtendedBadge count={campaign.extensionCount} />

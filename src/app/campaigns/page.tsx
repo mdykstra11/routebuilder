@@ -66,7 +66,7 @@ export default async function CampaignsPage() {
 type CampaignRow = {
   id: string;
   zipCode: string;
-  campaignType: string;
+  campaignType: string | null;
   status: string;
   startDate: Date;
   scheduledEndDate: Date;
@@ -131,7 +131,7 @@ function CampaignsTable({
                   <td className="table-cell font-mono text-gray-700">{c.zipCode}</td>
                   <td className="table-cell">
                     <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full font-medium">
-                      {campaignTypeLabel(c.campaignType)}
+                      {campaignTypeLabel(c.campaignType ?? "")}
                     </span>
                   </td>
                   <td className="table-cell text-sm text-gray-600">{formatDate(c.startDate)}</td>
