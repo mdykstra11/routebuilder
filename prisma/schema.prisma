@@ -1,0 +1,174 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-1.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Client {
+  id                    String   @id @default(cuid())
+  name                  String
+  active                Boolean  @default(true)
+  defaultDailyAdBudget  Float    @default(10)
+  postcardUnitCost      Float    @default(0.75)
+  monthlyPostcardBudget Float?
+  monthlyMetaBudget     Float?
+  totalMonthlyBudget    Float?
+  notes                 String?
+  thanksioSubAccountId  String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  serviceTriggers ServiceTrigger[]
+  zipCampaigns    ZipCampaign[]
+  activityLogs    ActivityLog[]
+  budgetSnapshots BudgetSnapshot[]
+  actionItems     ActionItem[]
+  mailingLists    ClientMailingList[]
+}
+
+model ClientMailingList {
+  id                       String   @id @default(cuid())
+  clientId                 String
+  thanksioListId           String
+  thanksioListName         String
+  neighborsCount           Int      @default(15)
+  postcardCountPerNeighbor Int      @default(3)
+  costPerCard              Float    @default(0.75)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+}
+
+model ActionItem {
+  id          String    @id @default(cuid())
+  clientId    String
+  entityType  String    // trigger | campaign
+  entityId    String
+  actionType  String    // add_to_thanksio | create_meta_campaign | start_meta_campaign | stop_meta_campaign | update_meta_end_date | meta_already_running
+  title       String
+  description String
+  dueDate     DateTime?
+  status      String    @default("pending") // pending | done | dismissed
+  completedAt DateTime?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id])
+}
+
+model ServiceTrigger {
+  id                       String         @id @default(cuid())
+  clientId                 String
+  serviceDate              DateTime
+  address1                 String
+  address2                 String?
+  city                     String
+  state                    String
+  zipCode                  String
+  campaignType             String?        // kept for legacy data; new entries use thanksioListId
+  thanksioListId           String?
+  thanksioListName         String?
+  postcardOrderDate        DateTime
+  postcard1DeliveryDate    DateTime
+  postcard2DeliveryDate    DateTime
+  postcard3DeliveryDate    DateTime
+  neighborsCount           Int            @default(15)
+  postcardCountPerNeighbor Int            @default(3)
+  totalPostcards           Int
+  estimatedPostcardCost    Float
+  status                   String         @default("pending") // pending | linked | completed | cancelled
+  notes                    String?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+
+  client              Client               @relation(fields: [clientId], references: [id])
+  zipCampaignTriggers ZipCampaignTrigger[]
+}
+
+model ZipCampaign {
+  id               String    @id @default(cuid())
+  clientId         String
+  zipCode          String
+  campaignType     String?   // kept for legacy data; new entries use thanksioListId
+  thanksioListId   String?
+  thanksioListName String?
+  metaCampaignName String?
+  metaAdSetName    String?
+  startDate        DateTime
+  scheduledEndDate DateTime
+  actualEndDate    DateTime?
+  dailyAdBudget    Float
+  status           String    @default("scheduled") // scheduled | active | paused | completed
+  totalTriggerCount Int      @default(0)
+  lastTriggerDate  DateTime?
+  extensionCount   Int       @default(0)
+  notes            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  client              Client               @relation(fields: [clientId], references: [id])
+  zipCampaignTriggers ZipCampaignTrigger[]
+}
+
+model ZipCampaignTrigger {
+  id               String   @id @default(cuid())
+  zipCampaignId    String
+  serviceTriggerId String
+  causedExtension  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  zipCampaign    ZipCampaign    @relation(fields: [zipCampaignId], references: [id])
+  serviceTrigger ServiceTrigger @relation(fields: [serviceTriggerId], references: [id])
+}
+
+model BudgetSnapshot {
+  id                    String   @id @default(cuid())
+  clientId              String
+  month                 String   // "2026-03" format
+  projectedPostcardCost Float    @default(0)
+  projectedMetaCost     Float    @default(0)
+  projectedTotalCost    Float    @default(0)
+  actualPostcardCost    Float?
+  actualMetaCost        Float?
+  actualTotalCost       Float?
+  remainingBudget       Float?
+  budgetVariance        Float?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id])
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  clientId   String?
+  entityType String   // client | trigger | campaign
+  entityId   String
+  actionType String   // created | updated | extended | linked | status_changed
+  message    String
+  createdAt  DateTime @default(now())
+
+  client Client? @relation(fields: [clientId], references: [id])
+}
