@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { calculateProjectedMetaCostForMonth } from "@/lib/business-logic";
 import { formatDate, formatCurrency, formatCurrencyExact, formatMonth, campaignTypeLabel, daysRemaining } from "@/lib/utils";
-import { StatusBadge, ExtendedBadge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { format, addMonths, startOfMonth } from "date-fns";
@@ -18,11 +18,14 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
       zipCampaignTriggers: {
         include: { serviceTrigger: true },
         orderBy: { createdAt: "asc" },
+        take: 1,
       },
     },
   });
 
   if (!campaign) notFound();
+
+  const trigger = campaign.zipCampaignTriggers[0]?.serviceTrigger ?? null;
 
   // Monthly spend breakdown
   const monthlySpend: { month: string; projected: number }[] = [];
@@ -36,12 +39,6 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
     if (projected > 0) monthlySpend.push({ month, projected });
     cursor = addMonths(cursor, 1);
   }
-
-  // Extension history
-  const extensions = await prisma.activityLog.findMany({
-    where: { entityId: campaign.id, actionType: "extended" },
-    orderBy: { createdAt: "asc" },
-  });
 
   const days = daysRemaining(campaign.scheduledEndDate);
   const totalProjectedMeta = monthlySpend.reduce((s, m) => s + m.projected, 0);
@@ -59,12 +56,14 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
         <div>
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl font-bold text-gray-900">
-              {campaign.city}, {campaign.state} — {campaignTypeLabel(campaign.campaignType ?? "")}
+              {trigger ? trigger.address1 : `${campaign.city}, ${campaign.state}`}
             </h1>
             <StatusBadge status={campaign.status} />
-            <ExtendedBadge count={campaign.extensionCount} />
           </div>
-          <p className="text-sm text-gray-500 mt-1">{campaign.client.name}</p>
+          <p className="text-sm text-gray-500 mt-1">
+            {campaign.client.name} · {campaign.city}, {campaign.state}
+            {campaign.campaignType ? ` · ${campaignTypeLabel(campaign.campaignType)}` : ""}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <CampaignActions campaignId={campaign.id} currentStatus={campaign.status} />
@@ -72,7 +71,35 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
         </div>
       </div>
 
-      {/* Info cards */}
+      {/* Service address card */}
+      {trigger && (
+        <div className="bg-blue-50 border border-blue-100 rounded-xl p-4">
+          <div className="text-xs font-semibold text-blue-600 uppercase tracking-wide mb-2">Service Address</div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+            <div>
+              <div className="text-gray-500 text-xs mb-0.5">Address</div>
+              <div className="font-medium text-gray-900">{trigger.address1}</div>
+              {trigger.address2 && <div className="text-gray-600">{trigger.address2}</div>}
+              <div className="text-gray-600">{trigger.city}, {trigger.state} {trigger.zipCode}</div>
+            </div>
+            <div>
+              <div className="text-gray-500 text-xs mb-0.5">Service Date</div>
+              <div className="font-medium text-gray-900">{formatDate(trigger.serviceDate)}</div>
+            </div>
+            <div>
+              <div className="text-gray-500 text-xs mb-0.5">Total Postcards</div>
+              <div className="font-medium text-gray-900">{trigger.totalPostcards.toLocaleString()}</div>
+              <div className="text-gray-400 text-xs">{trigger.neighborsCount} neighbors × {trigger.postcardCountPerNeighbor}</div>
+            </div>
+            <div>
+              <div className="text-gray-500 text-xs mb-0.5">Postcard Cost</div>
+              <div className="font-medium text-gray-900">{formatCurrencyExact(trigger.estimatedPostcardCost)}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Campaign info cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <div className="text-xs text-gray-500 mb-1">Start Date</div>
@@ -115,100 +142,25 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Monthly spend breakdown */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-          <h2 className="text-base font-semibold text-gray-800 mb-4">Projected Meta Spend by Month</h2>
-          {monthlySpend.length === 0 ? (
-            <p className="text-sm text-gray-400">No projected spend.</p>
-          ) : (
-            <div className="space-y-3">
-              {monthlySpend.map((m) => (
-                <div key={m.month} className="flex items-center justify-between">
-                  <div className="text-sm text-gray-700">{formatMonth(m.month)}</div>
-                  <div className="text-sm font-semibold text-gray-900">{formatCurrencyExact(m.projected)}</div>
-                </div>
-              ))}
-              <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
-                <div className="text-sm font-medium text-gray-700">Total</div>
-                <div className="text-sm font-bold text-gray-900">{formatCurrencyExact(totalProjectedMeta)}</div>
+      {/* Monthly spend breakdown */}
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+        <h2 className="text-base font-semibold text-gray-800 mb-4">Projected Meta Spend by Month</h2>
+        {monthlySpend.length === 0 ? (
+          <p className="text-sm text-gray-400">No projected spend.</p>
+        ) : (
+          <div className="space-y-3 max-w-xs">
+            {monthlySpend.map((m) => (
+              <div key={m.month} className="flex items-center justify-between">
+                <div className="text-sm text-gray-700">{formatMonth(m.month)}</div>
+                <div className="text-sm font-semibold text-gray-900">{formatCurrencyExact(m.projected)}</div>
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* Extension history */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-          <h2 className="text-base font-semibold text-gray-800 mb-4">
-            Extension History
-            {campaign.extensionCount > 0 && (
-              <span className="ml-2 text-sm font-normal text-purple-600">
-                ({campaign.extensionCount} extension{campaign.extensionCount !== 1 ? "s" : ""})
-              </span>
-            )}
-          </h2>
-          {extensions.length === 0 ? (
-            <p className="text-sm text-gray-400">No extensions. Campaign runs as originally scheduled.</p>
-          ) : (
-            <div className="space-y-3">
-              {extensions.map((ext, i) => (
-                <div key={ext.id} className="flex gap-3 text-sm">
-                  <div className="w-5 h-5 rounded-full bg-purple-100 text-purple-700 text-xs flex items-center justify-center flex-none font-bold">
-                    {i + 1}
-                  </div>
-                  <div>
-                    <div className="text-gray-700">{ext.message}</div>
-                    <div className="text-xs text-gray-400 mt-0.5">{formatDate(ext.createdAt)}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Linked service triggers */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-          <span className="text-sm font-semibold text-gray-700">
-            Linked Service Addresses ({campaign.zipCampaignTriggers.length})
-          </span>
-        </div>
-        <table className="min-w-full divide-y divide-gray-100">
-          <thead>
-            <tr>
-              <th className="th">#</th>
-              <th className="th">Service Date</th>
-              <th className="th">Address</th>
-              <th className="th">Postcards</th>
-              <th className="th">Postcard Cost</th>
-              <th className="th">Triggered Extension</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {campaign.zipCampaignTriggers.map((zct, i) => (
-              <tr key={zct.id} className={zct.causedExtension ? "bg-purple-50" : ""}>
-                <td className="table-cell text-gray-400 text-xs">{i + 1}</td>
-                <td className="table-cell text-gray-700">{formatDate(zct.serviceTrigger.serviceDate)}</td>
-                <td className="table-cell">
-                  <div className="text-sm text-gray-800">{zct.serviceTrigger.address1}</div>
-                  <div className="text-xs text-gray-400">{zct.serviceTrigger.city}, {zct.serviceTrigger.state}</div>
-                </td>
-                <td className="table-cell text-center text-gray-700">{zct.serviceTrigger.totalPostcards}</td>
-                <td className="table-cell text-gray-700">{formatCurrencyExact(zct.serviceTrigger.estimatedPostcardCost)}</td>
-                <td className="table-cell">
-                  {zct.causedExtension ? (
-                    <span className="text-xs font-semibold text-purple-800 bg-purple-100 px-2 py-0.5 rounded-full">
-                      ↑ Yes
-                    </span>
-                  ) : (
-                    <span className="text-xs text-gray-400">No</span>
-                  )}
-                </td>
-              </tr>
             ))}
-          </tbody>
-        </table>
+            <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+              <div className="text-sm font-medium text-gray-700">Total</div>
+              <div className="text-sm font-bold text-gray-900">{formatCurrencyExact(totalProjectedMeta)}</div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

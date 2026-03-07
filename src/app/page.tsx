@@ -1,7 +1,7 @@
 import { getDashboardData } from "@/lib/business-logic";
 import { StatCard } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { StatusBadge, ExtendedBadge, WarningBadge } from "@/components/ui/badge";
+import { StatusBadge, WarningBadge } from "@/components/ui/badge";
 import { formatDate, formatShortDate, formatCurrency, formatMonth, daysRemaining } from "@/lib/utils";
 import { BudgetReminderBanner } from "@/components/budget-reminder-banner";
 import Link from "next/link";
@@ -24,23 +24,23 @@ export default async function DashboardPage() {
           <p className="text-sm text-gray-500 mt-0.5">{formatMonth(data.currentMonth)}</p>
         </div>
         <Link
-          href="/triggers"
+          href="/campaigns"
           className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
         >
-          + Add Service Address
+          + Add Campaign
         </Link>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <StatCard
-          label="Active City Campaigns"
+          label="Active Campaigns"
           value={data.activeCampaigns}
           icon="📍"
           highlight="blue"
         />
         <StatCard
-          label="Triggers This Month"
+          label="Campaigns This Month"
           value={data.triggersThisMonth}
           icon="⚡"
         />
@@ -75,13 +75,6 @@ export default async function DashboardPage() {
               ? "yellow"
               : undefined
           }
-        />
-        <StatCard
-          label="Campaigns Extended"
-          value={data.recentlyExtended.length}
-          sub="active with extensions"
-          icon="↑"
-          highlight={data.recentlyExtended.length > 0 ? "purple" : undefined}
         />
       </div>
 
@@ -119,8 +112,8 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      {/* 3-panel row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* 2-panel row */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Upcoming Postcard Drops */}
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
           <h2 className="text-base font-semibold text-gray-800 mb-4">📬 Upcoming Drops</h2>
@@ -164,44 +157,23 @@ export default async function DashboardPage() {
             <ul className="space-y-3">
               {data.campaignsEndingSoon.map((c) => {
                 const days = daysRemaining(c.scheduledEndDate);
+                const address = c.zipCampaignTriggers[0]?.serviceTrigger?.address1;
                 return (
                   <li key={c.id}>
                     <Link href={`/campaigns/${c.id}`} className="block hover:bg-gray-50 -mx-2 px-2 py-1.5 rounded-lg transition-colors">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-gray-800">{c.city}, {c.state}</span>
+                        <span className="text-sm font-medium text-gray-800">
+                          {address ? address : `${c.city}, ${c.state}`}
+                        </span>
                         <span className={`text-xs font-semibold ${days <= 2 ? "text-red-600" : "text-yellow-600"}`}>
                           {days === 0 ? "Today" : `${days}d left`}
                         </span>
                       </div>
-                      <div className="text-xs text-gray-400 mt-0.5">{c.client.name} · {c.campaignType}</div>
+                      <div className="text-xs text-gray-400 mt-0.5">{c.client.name} · {c.city}, {c.state}</div>
                     </Link>
                   </li>
                 );
               })}
-            </ul>
-          )}
-        </div>
-
-        {/* Recently Extended */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-          <h2 className="text-base font-semibold text-gray-800 mb-4">↑ Recently Extended</h2>
-          {data.recentlyExtended.length === 0 ? (
-            <p className="text-sm text-gray-400">No recently extended campaigns.</p>
-          ) : (
-            <ul className="space-y-3">
-              {data.recentlyExtended.map((c) => (
-                <li key={c.id}>
-                  <Link href={`/campaigns/${c.id}`} className="block hover:bg-gray-50 -mx-2 px-2 py-1.5 rounded-lg transition-colors">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-gray-800">{c.city}, {c.state}</span>
-                      <ExtendedBadge count={c.extensionCount} />
-                    </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
-                      {c.client.name} · ends {formatShortDate(c.scheduledEndDate)}
-                    </div>
-                  </Link>
-                </li>
-              ))}
             </ul>
           )}
         </div>

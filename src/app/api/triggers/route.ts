@@ -7,8 +7,7 @@ import {
   calculateTotalPostcards,
   calculateProjectedPostcardCost,
   calculateCandidateCampaignEndDate,
-  findMatchingZipCampaign,
-  applyZipCampaignExtension,
+  createCampaignForTrigger,
   generateActionsForNewTrigger,
 } from "@/lib/business-logic";
 import { addContactsToList } from "@/lib/thanksio";
@@ -16,13 +15,11 @@ import { addContactsToList } from "@/lib/thanksio";
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const clientId = searchParams.get("clientId");
-  const zipCode = searchParams.get("zipCode");
   const status = searchParams.get("status");
 
   const triggers = await prisma.serviceTrigger.findMany({
     where: {
       ...(clientId && { clientId }),
-      ...(zipCode && { zipCode }),
       ...(status && { status }),
     },
     include: {
@@ -36,7 +33,6 @@ export async function GET(req: Request) {
               state: true,
               campaignType: true,
               status: true,
-              extensionCount: true,
               scheduledEndDate: true,
             },
           },
@@ -66,18 +62,7 @@ export async function POST(req: Request) {
   const thanksioSubAccountId = client?.thanksioSubAccountId ?? undefined;
   const estimatedPostcardCost = calculateProjectedPostcardCost(totalPostcards, postcardUnitCost);
 
-  // Check for existing city campaign
-  const existingCampaign = await findMatchingZipCampaign(
-    body.clientId,
-    body.city,
-    body.state,
-    body.thanksioListId ?? null,
-    body.campaignType ?? null,
-    serviceDate
-  );
-
   const candidateEndDate = calculateCandidateCampaignEndDate(serviceDate);
-  const willExtend = existingCampaign != null && candidateEndDate > new Date(existingCampaign.scheduledEndDate);
 
   // Create the trigger
   const trigger = await prisma.serviceTrigger.create({
@@ -100,14 +85,13 @@ export async function POST(req: Request) {
       postcardCountPerNeighbor,
       totalPostcards,
       estimatedPostcardCost,
-      status: existingCampaign ? "linked" : "linked",
+      status: "linked",
       notes: body.notes || null,
     },
   });
 
-  // Apply ZIP campaign logic
-  const oldEndDate = existingCampaign ? new Date(existingCampaign.scheduledEndDate) : null;
-  const campaignResult = await applyZipCampaignExtension(
+  // Create a new campaign for this trigger
+  const campaignResult = await createCampaignForTrigger(
     trigger.id,
     {
       clientId: body.clientId,
@@ -120,8 +104,6 @@ export async function POST(req: Request) {
       postcard1DeliveryDate: dates.delivery1,
       address1: body.address1,
     },
-    existingCampaign?.id ?? null,
-    willExtend,
     candidateEndDate
   );
 
@@ -136,9 +118,6 @@ export async function POST(req: Request) {
     thanksioListName: body.thanksioListName ?? null,
     postcardOrderDate: dates.orderDate,
     campaignId: campaignResult.zipCampaignId,
-    isNew: campaignResult.isNew,
-    extended: campaignResult.extended,
-    oldEndDate,
   });
 
   // Add contact to Thanks.io mailing list (blocking — report success/failure in response)
@@ -172,14 +151,14 @@ export async function POST(req: Request) {
       entityType: "trigger",
       entityId: trigger.id,
       actionType: "created",
-      message: `Trigger added for ${body.address1}, ZIP ${body.zipCode}. ${campaignResult.isNew ? "New campaign created." : campaignResult.extended ? "Campaign extended." : "Linked to existing campaign."}`,
+      message: `Campaign created for ${body.address1}, ${body.city}, ${body.state}.`,
     },
   });
 
   return NextResponse.json(
     {
       trigger,
-      campaign: campaignResult,
+      campaign: { zipCampaignId: campaignResult.zipCampaignId },
       thanksio: { success: thanksioSuccess, error: thanksioError },
     },
     { status: 201 }

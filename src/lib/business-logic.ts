@@ -1,6 +1,6 @@
 /**
  * Core business logic for the Campaign Tracker app.
- * All campaign extension, postcard date, and budget forecasting logic lives here.
+ * All campaign creation, postcard date, and budget forecasting logic lives here.
  */
 
 import { prisma, Prisma } from "./prisma";
@@ -23,15 +23,12 @@ export interface BudgetImpactPreview {
   postcardCost: number;
   postcardMonth: string; // "YYYY-MM"
 
-  // ZIP campaign info
+  // Campaign info
   isNewCampaign: boolean;
-  existingCampaignId: string | null;
-  willExtend: boolean;
-  oldEndDate: Date | null;
   newEndDate: Date;
 
-  // Incremental Meta cost from new campaign or extension
-  metaCostImpact: { [month: string]: number }; // month => incremental cost
+  // Meta cost from new campaign
+  metaCostImpact: { [month: string]: number }; // month => cost
 
   // Monthly forecast after adding this trigger
   monthlyForecast: {
@@ -77,55 +74,6 @@ export function calculateTotalPostcards(
   postcardCountPerNeighbor: number
 ): number {
   return neighborsCount * postcardCountPerNeighbor;
-}
-
-// ─── City Campaign Lookup ─────────────────────────────────────────────────────
-
-/**
- * Find an existing city campaign for a client+city+state+type that is either:
- *   - Still active/scheduled, OR
- *   - Recently ended (within the last 14 days)
- *
- * Returns the campaign with the latest scheduledEndDate if multiple match.
- */
-export async function findMatchingZipCampaign(
-  clientId: string,
-  city: string,
-  state: string,
-  thanksioListId: string | null,
-  campaignType: string | null,
-  today: Date = new Date()
-): Promise<{ id: string; scheduledEndDate: Date; status: string; extensionCount: number; dailyAdBudget: number; startDate: Date } | null> {
-  const fourteenDaysAgo = addDays(today, -14);
-
-  // Prefer matching on thanksioListId; fall back to campaignType for legacy data
-  const typeWhere = thanksioListId
-    ? { thanksioListId }
-    : { campaignType: campaignType ?? undefined };
-
-  const campaign = await prisma.zipCampaign.findFirst({
-    where: {
-      clientId,
-      city,
-      state,
-      ...typeWhere,
-      OR: [
-        { status: { in: ["scheduled", "active"] } },
-        { scheduledEndDate: { gte: fourteenDaysAgo } },
-      ],
-    },
-    orderBy: { scheduledEndDate: "desc" },
-    select: {
-      id: true,
-      scheduledEndDate: true,
-      status: true,
-      extensionCount: true,
-      dailyAdBudget: true,
-      startDate: true,
-    },
-  });
-
-  return campaign;
 }
 
 // ─── Cost Calculations ────────────────────────────────────────────────────────
@@ -279,13 +227,11 @@ export async function calculateMonthlyClientForecast(
 
 /**
  * Preview the budget impact before saving a new service trigger.
- * Returns what will happen to ZIP campaigns and monthly budgets.
+ * Each trigger always creates its own new campaign.
  */
 export async function previewBudgetImpactForTrigger(data: {
   clientId: string;
   serviceDate: Date;
-  city: string;
-  state: string;
   campaignType: string | null;
   thanksioListId?: string | null;
   neighborsCount: number;
@@ -313,59 +259,13 @@ export async function previewBudgetImpactForTrigger(data: {
   const postcardCost = calculateProjectedPostcardCost(totalPostcards, postcardUnitCost);
   const postcardMonth = format(dates.orderDate, "yyyy-MM");
 
-  const existingCampaign = await findMatchingZipCampaign(
-    data.clientId,
-    data.city,
-    data.state,
-    data.thanksioListId ?? null,
-    data.campaignType ?? null,
-    data.serviceDate
-  );
-
-  const candidateEndDate = calculateCandidateCampaignEndDate(data.serviceDate);
+  const newEndDate = calculateCandidateCampaignEndDate(data.serviceDate);
   // Campaign Meta ads start on Day 7 (first postcard delivery)
   const campaignStartDate = dates.delivery1;
 
-  let isNewCampaign = false;
-  let willExtend = false;
-  let oldEndDate: Date | null = null;
-  let newEndDate: Date;
-  let metaCostImpact: { [month: string]: number } = {};
-
-  if (!existingCampaign) {
-    // New campaign will be created
-    isNewCampaign = true;
-    newEndDate = candidateEndDate;
-
-    // Calculate Meta cost for new campaign across all affected months
-    const newCampaign = { startDate: campaignStartDate, scheduledEndDate: newEndDate, dailyAdBudget };
-    metaCostImpact = getMetaCostByMonth(newCampaign);
-  } else {
-    oldEndDate = new Date(existingCampaign.scheduledEndDate);
-    newEndDate = candidateEndDate > oldEndDate ? candidateEndDate : oldEndDate;
-
-    if (candidateEndDate > oldEndDate) {
-      // Extension: incremental cost is only the additional days
-      willExtend = true;
-      const oldCost = getMetaCostByMonth({
-        startDate: existingCampaign.startDate,
-        scheduledEndDate: oldEndDate,
-        dailyAdBudget: existingCampaign.dailyAdBudget,
-      });
-      const newCost = getMetaCostByMonth({
-        startDate: existingCampaign.startDate,
-        scheduledEndDate: newEndDate,
-        dailyAdBudget: existingCampaign.dailyAdBudget,
-      });
-      // Incremental = new total - old total per month
-      const allMonths = Array.from(new Set([...Object.keys(oldCost), ...Object.keys(newCost)]));
-      for (const m of allMonths) {
-        const inc = (newCost[m] ?? 0) - (oldCost[m] ?? 0);
-        if (inc > 0) metaCostImpact[m] = inc;
-      }
-    }
-    // If no extension, no Meta cost impact (campaign already counted)
-  }
+  // Always a new campaign — calculate full Meta cost
+  const newCampaign = { startDate: campaignStartDate, scheduledEndDate: newEndDate, dailyAdBudget };
+  const metaCostImpact = getMetaCostByMonth(newCampaign);
 
   // Calculate revised monthly forecasts for affected months
   const affectedMonths = Array.from(new Set<string>([postcardMonth, ...Object.keys(metaCostImpact)])).sort();
@@ -398,10 +298,7 @@ export async function previewBudgetImpactForTrigger(data: {
     totalPostcards,
     postcardCost,
     postcardMonth,
-    isNewCampaign,
-    existingCampaignId: existingCampaign?.id ?? null,
-    willExtend,
-    oldEndDate,
+    isNewCampaign: true,
     newEndDate,
     metaCostImpact,
     monthlyForecast,
@@ -432,14 +329,13 @@ function getMetaCostByMonth(campaign: {
   return result;
 }
 
-// ─── Apply ZIP Campaign Extension ─────────────────────────────────────────────
+// ─── Create Campaign for Trigger ──────────────────────────────────────────────
 
 /**
- * After a trigger is saved, apply the ZIP campaign extension logic.
- * Creates a new campaign or extends an existing one.
- * Returns the ZIP campaign ID and whether an extension occurred.
+ * After a trigger is saved, create a new campaign for it.
+ * Each service address gets its own dedicated campaign.
  */
-export async function applyZipCampaignExtension(
+export async function createCampaignForTrigger(
   triggerId: string,
   triggerData: {
     clientId: string;
@@ -452,118 +348,55 @@ export async function applyZipCampaignExtension(
     postcard1DeliveryDate: Date;
     address1: string;
   },
-  existingCampaignId: string | null,
-  willExtend: boolean,
   candidateEndDate: Date
-): Promise<{ zipCampaignId: string; isNew: boolean; extended: boolean }> {
-  const today = new Date();
-  const cityState = `${triggerData.city}, ${triggerData.state}`;
+): Promise<{ zipCampaignId: string }> {
+  const client = await prisma.client.findUnique({
+    where: { id: triggerData.clientId },
+    select: { defaultDailyAdBudget: true, name: true },
+  });
+  const dailyAdBudget = client?.defaultDailyAdBudget ?? 10;
+  const typeLabel = triggerData.thanksioListName ?? triggerData.campaignType ?? "Campaign";
+  const campaignName = `${client?.name ?? "Client"} - ${triggerData.address1}, ${triggerData.city} - ${typeLabel}`;
 
-  if (!existingCampaignId) {
-    // Create a new city campaign
-    const client = await prisma.client.findUnique({
-      where: { id: triggerData.clientId },
-      select: { defaultDailyAdBudget: true, name: true },
-    });
-    const dailyAdBudget = client?.defaultDailyAdBudget ?? 10;
-    const typeLabel = triggerData.thanksioListName ?? triggerData.campaignType ?? "Campaign";
-    const campaignName = `${client?.name ?? "Client"} - ${cityState} - ${typeLabel}`;
+  const newCampaign = await prisma.zipCampaign.create({
+    data: {
+      clientId: triggerData.clientId,
+      city: triggerData.city,
+      state: triggerData.state,
+      campaignType: triggerData.campaignType ?? null,
+      thanksioListId: triggerData.thanksioListId ?? null,
+      thanksioListName: triggerData.thanksioListName ?? null,
+      metaCampaignName: campaignName,
+      metaAdSetName: `${campaignName} - AdSet`,
+      startDate: triggerData.postcard1DeliveryDate, // Day 7
+      scheduledEndDate: candidateEndDate,           // Day 28
+      dailyAdBudget,
+      status: "scheduled",
+      totalTriggerCount: 1,
+      lastTriggerDate: triggerData.serviceDate,
+      extensionCount: 0,
+    },
+  });
 
-    const newCampaign = await prisma.zipCampaign.create({
-      data: {
-        clientId: triggerData.clientId,
-        city: triggerData.city,
-        state: triggerData.state,
-        campaignType: triggerData.campaignType ?? null,
-        thanksioListId: triggerData.thanksioListId ?? null,
-        thanksioListName: triggerData.thanksioListName ?? null,
-        metaCampaignName: campaignName,
-        metaAdSetName: `${campaignName} - AdSet`,
-        startDate: triggerData.postcard1DeliveryDate, // Day 7
-        scheduledEndDate: candidateEndDate,           // Day 28
-        dailyAdBudget,
-        status: "scheduled",
-        totalTriggerCount: 1,
-        lastTriggerDate: triggerData.serviceDate,
-        extensionCount: 0,
-      },
-    });
+  await prisma.zipCampaignTrigger.create({
+    data: {
+      zipCampaignId: newCampaign.id,
+      serviceTriggerId: triggerId,
+      causedExtension: false,
+    },
+  });
 
-    await prisma.zipCampaignTrigger.create({
-      data: {
-        zipCampaignId: newCampaign.id,
-        serviceTriggerId: triggerId,
-        causedExtension: false,
-      },
-    });
+  await prisma.activityLog.create({
+    data: {
+      clientId: triggerData.clientId,
+      entityType: "campaign",
+      entityId: newCampaign.id,
+      actionType: "created",
+      message: `Campaign created for ${triggerData.address1}, ${triggerData.city}, ${triggerData.state} (${triggerData.thanksioListName ?? triggerData.campaignType ?? ""}).`,
+    },
+  });
 
-    await prisma.activityLog.create({
-      data: {
-        clientId: triggerData.clientId,
-        entityType: "campaign",
-        entityId: newCampaign.id,
-        actionType: "created",
-        message: `New city campaign created for ${cityState} (${triggerData.thanksioListName ?? triggerData.campaignType ?? ""}). Triggered by ${triggerData.address1}.`,
-      },
-    });
-
-    return { zipCampaignId: newCampaign.id, isNew: true, extended: false };
-  } else {
-    // Link to existing campaign, possibly extend
-    const existing = await prisma.zipCampaign.findUnique({
-      where: { id: existingCampaignId },
-    });
-    if (!existing) throw new Error("Campaign not found");
-
-    const updatedEndDate = willExtend ? candidateEndDate : existing.scheduledEndDate;
-
-    await prisma.zipCampaign.update({
-      where: { id: existingCampaignId },
-      data: {
-        scheduledEndDate: updatedEndDate,
-        totalTriggerCount: { increment: 1 },
-        lastTriggerDate: triggerData.serviceDate,
-        extensionCount: willExtend ? { increment: 1 } : undefined,
-        // Promote to active if it's still scheduled and today >= startDate
-        status:
-          existing.status === "scheduled" && today >= new Date(existing.startDate)
-            ? "active"
-            : undefined,
-      },
-    });
-
-    await prisma.zipCampaignTrigger.create({
-      data: {
-        zipCampaignId: existingCampaignId,
-        serviceTriggerId: triggerId,
-        causedExtension: willExtend,
-      },
-    });
-
-    if (willExtend) {
-      await prisma.activityLog.create({
-        data: {
-          clientId: triggerData.clientId,
-          entityType: "campaign",
-          entityId: existingCampaignId,
-          actionType: "extended",
-          message: `Campaign extended from ${format(new Date(existing.scheduledEndDate), "MMM d")} to ${format(updatedEndDate, "MMM d, yyyy")} due to new trigger at ${triggerData.address1}.`,
-        },
-      });
-    } else {
-      await prisma.activityLog.create({
-        data: {
-          clientId: triggerData.clientId,
-          entityType: "campaign",
-          entityId: existingCampaignId,
-          actionType: "linked",
-          message: `New trigger at ${triggerData.address1} linked to existing campaign for ${cityState}.`,
-        },
-      });
-    }
-
-    return { zipCampaignId: existingCampaignId, isNew: false, extended: willExtend };
-  }
+  return { zipCampaignId: newCampaign.id };
 }
 
 // ─── Action Item Generation ───────────────────────────────────────────────────
@@ -581,8 +414,7 @@ function campaignTypeLabel(type: string): string {
 
 /**
  * Generate action items after a new service trigger is saved.
- * Creates a campaign-related action depending on whether the campaign
- * is new, extended, or already running.
+ * Always creates a create_meta_campaign action.
  */
 export async function generateActionsForNewTrigger(params: {
   triggerId: string;
@@ -594,12 +426,9 @@ export async function generateActionsForNewTrigger(params: {
   thanksioListName: string | null;
   postcardOrderDate: Date;
   campaignId: string;
-  isNew: boolean;
-  extended: boolean;
-  oldEndDate?: Date | null;
 }): Promise<void> {
-  const { triggerId, clientId, address1, city, state, campaignType, thanksioListName,
-          postcardOrderDate, campaignId, isNew, extended, oldEndDate } = params;
+  const { clientId, address1, city, state, campaignType, thanksioListName,
+          postcardOrderDate, campaignId } = params;
 
   const campaign = await prisma.zipCampaign.findUnique({
     where: { id: campaignId },
@@ -608,40 +437,17 @@ export async function generateActionsForNewTrigger(params: {
   if (!campaign) return;
 
   const typeLabel = thanksioListName ?? campaignTypeLabel(campaignType ?? "");
-  const cityState = `${city}, ${state}`;
-  const actions: Prisma.ActionItemCreateManyInput[] = [];
-
-  if (isNew) {
-    actions.push({
+  const actions: Prisma.ActionItemCreateManyInput[] = [
+    {
       clientId,
       entityType: "campaign",
       entityId: campaignId,
       actionType: "create_meta_campaign",
       title: "Create Meta Campaign",
-      description: `Create a new Meta campaign for ${cityState} (${typeLabel}). Campaign starts ${format(new Date(campaign.startDate), "MMM d, yyyy")}.`,
+      description: `Create a new Meta campaign for ${address1}, ${city}, ${state} (${typeLabel}). Campaign starts ${format(new Date(campaign.startDate), "MMM d, yyyy")}.`,
       dueDate: new Date(campaign.startDate),
-    });
-  } else if (extended && oldEndDate) {
-    actions.push({
-      clientId,
-      entityType: "campaign",
-      entityId: campaignId,
-      actionType: "update_meta_end_date",
-      title: "Update Meta End Date",
-      description: `Extend Meta campaign for ${cityState} (${typeLabel}) to ${format(new Date(campaign.scheduledEndDate), "MMM d, yyyy")}.`,
-      dueDate: new Date(oldEndDate),
-    });
-  } else {
-    actions.push({
-      clientId,
-      entityType: "campaign",
-      entityId: campaignId,
-      actionType: "meta_already_running",
-      title: "Meta Campaign Running",
-      description: `FYI: Meta campaign for ${cityState} (${typeLabel}) is already running through ${format(new Date(campaign.scheduledEndDate), "MMM d, yyyy")}. No action needed.`,
-      dueDate: null,
-    });
-  }
+    },
+  ];
 
   await prisma.actionItem.createMany({ data: actions });
 }
@@ -750,7 +556,6 @@ export async function getDashboardData() {
     clients,
     upcomingDrops,
     campaignsEndingSoon,
-    recentlyExtended,
     recentActivity,
   ] = await Promise.all([
     prisma.zipCampaign.count({ where: { status: { in: ["active", "scheduled"] } } }),
@@ -796,19 +601,14 @@ export async function getDashboardData() {
         status: { in: ["active", "scheduled"] },
         scheduledEndDate: { gte: today, lte: soonWindow },
       },
-      include: { client: { select: { name: true } } },
-      orderBy: { scheduledEndDate: "asc" },
-      take: 5,
-    }),
-
-    // Recently extended campaigns (extensionCount > 0, updated recently)
-    prisma.zipCampaign.findMany({
-      where: {
-        extensionCount: { gt: 0 },
-        status: { in: ["active", "scheduled"] },
+      include: {
+        client: { select: { name: true } },
+        zipCampaignTriggers: {
+          take: 1,
+          include: { serviceTrigger: { select: { address1: true } } },
+        },
       },
-      include: { client: { select: { name: true } } },
-      orderBy: { updatedAt: "desc" },
+      orderBy: { scheduledEndDate: "asc" },
       take: 5,
     }),
 
@@ -839,7 +639,6 @@ export async function getDashboardData() {
     clientForecasts,
     upcomingDrops,
     campaignsEndingSoon,
-    recentlyExtended,
     recentActivity,
     currentMonth,
   };

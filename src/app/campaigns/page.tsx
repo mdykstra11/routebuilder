@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { refreshCampaignStatuses, calculateProjectedMetaCostForMonth } from "@/lib/business-logic";
 import { formatDate, formatCurrency, campaignTypeLabel, daysRemaining } from "@/lib/utils";
-import { StatusBadge, ExtendedBadge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import { DeleteCampaignButton } from "@/components/campaigns/delete-campaign-button";
 import Link from "next/link";
 import { format } from "date-fns";
+import { AddServiceAddressButton } from "@/components/campaigns/add-service-address-button";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,14 @@ export default async function CampaignsPage() {
   const campaigns = await prisma.zipCampaign.findMany({
     include: {
       client: { select: { id: true, name: true } },
-      _count: { select: { zipCampaignTriggers: true } },
+      zipCampaignTriggers: {
+        take: 1,
+        include: {
+          serviceTrigger: {
+            select: { address1: true, city: true, state: true, zipCode: true, totalPostcards: true, estimatedPostcardCost: true },
+          },
+        },
+      },
     },
     orderBy: [
       { status: "asc" },
@@ -31,6 +39,7 @@ export default async function CampaignsPage() {
       { startDate: c.startDate, scheduledEndDate: c.scheduledEndDate, dailyAdBudget: c.dailyAdBudget },
       currentMonth
     ),
+    trigger: c.zipCampaignTriggers[0]?.serviceTrigger ?? null,
   }));
 
   const active = campaignsWithSpend.filter((c) => c.status === "active" || c.status === "scheduled");
@@ -40,17 +49,12 @@ export default async function CampaignsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">City Campaigns</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Campaigns</h1>
           <p className="text-sm text-gray-500 mt-0.5">
             {active.length} active · {completed.length} completed/paused
           </p>
         </div>
-        <Link
-          href="/triggers"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          + Add Service Address
-        </Link>
+        <AddServiceAddressButton />
       </div>
 
       {/* Active campaigns */}
@@ -64,6 +68,15 @@ export default async function CampaignsPage() {
   );
 }
 
+type TriggerInfo = {
+  address1: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  totalPostcards: number;
+  estimatedPostcardCost: number;
+} | null;
+
 type CampaignRow = {
   id: string;
   city: string;
@@ -73,11 +86,9 @@ type CampaignRow = {
   startDate: Date;
   scheduledEndDate: Date;
   dailyAdBudget: number;
-  extensionCount: number;
-  totalTriggerCount: number;
   projectedThisMonth: number;
+  trigger: TriggerInfo;
   client: { id: string; name: string };
-  _count: { zipCampaignTriggers: number };
 };
 
 function CampaignsTable({
@@ -104,14 +115,13 @@ function CampaignsTable({
           <thead>
             <tr>
               <th className="th">Client</th>
-              <th className="th">City</th>
+              <th className="th">Address</th>
               <th className="th">Type</th>
               <th className="th">Start</th>
               <th className="th">End</th>
               <th className="th">Days Left</th>
               <th className="th">Daily Budget</th>
-              <th className="th">Triggers</th>
-              <th className="th">Extensions</th>
+              <th className="th">Postcards</th>
               <th className="th">Proj. This Month</th>
               <th className="th">Status</th>
               <th className="th"></th>
@@ -130,7 +140,16 @@ function CampaignsTable({
               return (
                 <tr key={c.id} className="hover:bg-gray-50 transition-colors">
                   <td className="table-cell font-medium text-gray-800">{c.client.name}</td>
-                  <td className="table-cell text-gray-700">{c.city}, {c.state}</td>
+                  <td className="table-cell">
+                    {c.trigger ? (
+                      <>
+                        <div className="text-sm text-gray-800 font-medium">{c.trigger.address1}</div>
+                        <div className="text-xs text-gray-400">{c.trigger.city}, {c.trigger.state}</div>
+                      </>
+                    ) : (
+                      <span className="text-gray-400 text-sm">{c.city}, {c.state}</span>
+                    )}
+                  </td>
                   <td className="table-cell">
                     <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full font-medium">
                       {campaignTypeLabel(c.campaignType ?? "")}
@@ -142,13 +161,8 @@ function CampaignsTable({
                     {c.status === "completed" ? "—" : days < 0 ? "Ended" : `${days}d`}
                   </td>
                   <td className="table-cell text-gray-700">${c.dailyAdBudget}/day</td>
-                  <td className="table-cell text-center text-gray-700">{c.totalTriggerCount}</td>
-                  <td className="table-cell">
-                    {c.extensionCount > 0 ? (
-                      <ExtendedBadge count={c.extensionCount} />
-                    ) : (
-                      <span className="text-gray-400 text-xs">—</span>
-                    )}
+                  <td className="table-cell text-center text-gray-700">
+                    {c.trigger ? c.trigger.totalPostcards.toLocaleString() : "—"}
                   </td>
                   <td className="table-cell text-gray-700">
                     {c.projectedThisMonth > 0 ? formatCurrency(c.projectedThisMonth) : "—"}
