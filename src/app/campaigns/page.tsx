@@ -2,7 +2,6 @@ import { prisma } from "@/lib/prisma";
 import { refreshCampaignStatuses, calculateProjectedMetaCostForMonth } from "@/lib/business-logic";
 import { formatDate, formatCurrency, campaignTypeLabel, daysRemaining } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/badge";
-import { DeleteCampaignButton } from "@/components/campaigns/delete-campaign-button";
 import Link from "next/link";
 import { format } from "date-fns";
 import { AddServiceAddressButton } from "@/components/campaigns/add-service-address-button";
@@ -171,15 +170,12 @@ function CampaignsTable({
                     <StatusBadge status={c.status} />
                   </td>
                   <td className="table-cell">
-                    <div className="flex items-center gap-3">
-                      <Link
-                        href={`/campaigns/${c.id}`}
-                        className="text-xs text-blue-600 hover:underline font-medium"
-                      >
-                        View →
-                      </Link>
-                      <DeleteCampaignButton campaignId={c.id} />
-                    </div>
+                    <Link
+                      href={`/campaigns/${c.id}`}
+                      className="text-xs text-blue-600 hover:underline font-medium"
+                    >
+                      View →
+                    </Link>
                   </td>
                 </tr>
               );

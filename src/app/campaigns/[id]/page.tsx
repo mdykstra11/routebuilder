@@ -5,8 +5,6 @@ import { StatusBadge } from "@/components/ui/badge";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { format, addMonths, startOfMonth } from "date-fns";
-import { CampaignActions } from "./campaign-actions";
-import { DeleteCampaignButton } from "@/components/campaigns/delete-campaign-button";
 
 export const dynamic = "force-dynamic";
 
@@ -64,10 +62,6 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
             {campaign.client.name} · {campaign.city}, {campaign.state}
             {campaign.campaignType ? ` · ${campaignTypeLabel(campaign.campaignType)}` : ""}
           </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <CampaignActions campaignId={campaign.id} currentStatus={campaign.status} />
-          <DeleteCampaignButton campaignId={campaign.id} redirectAfter="/campaigns" />
         </div>
       </div>
 
