@@ -53,6 +53,40 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   return NextResponse.json({ ...campaign, monthlySpend, extensions });
 }
 
+export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+  const { id } = params;
+  try {
+    // Collect trigger IDs linked to this campaign before deleting join records
+    const joinRecords = await prisma.zipCampaignTrigger.findMany({
+      where: { zipCampaignId: id },
+      select: { serviceTriggerId: true },
+    });
+    const triggerIds = joinRecords.map((r) => r.serviceTriggerId);
+
+    // Delete join records
+    await prisma.zipCampaignTrigger.deleteMany({ where: { zipCampaignId: id } });
+
+    // Reset linked triggers back to pending (they're no longer associated with a campaign)
+    if (triggerIds.length > 0) {
+      await prisma.serviceTrigger.updateMany({
+        where: { id: { in: triggerIds } },
+        data: { status: "pending" },
+      });
+    }
+
+    // Delete action items and activity logs for this campaign
+    await prisma.actionItem.deleteMany({ where: { entityType: "campaign", entityId: id } });
+    await prisma.activityLog.deleteMany({ where: { entityType: "campaign", entityId: id } });
+
+    await prisma.zipCampaign.delete({ where: { id } });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
   const body = await req.json();
   const allowed = ["status", "dailyAdBudget", "notes", "scheduledEndDate", "actualEndDate"];

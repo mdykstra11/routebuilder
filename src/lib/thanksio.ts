@@ -60,35 +60,57 @@ export async function getSubAccounts(): Promise<ThanksioSubAccount[]> {
 }
 
 export interface ThanksioContact {
-  first_name?: string;
-  last_name?: string;
-  address1: string;
+  name?: string;
+  address: string;
   address2?: string;
   city: string;
-  state: string;
-  zip_code: string;
+  province: string;  // state abbreviation
+  postal_code: string;
+  country?: string;
 }
 
 /**
  * Adds one or more contacts (seed addresses) to a Thanks.io mailing list.
- * Endpoint: POST /mailing-lists/{listId}/recipients
- * Each contact represents a service address whose neighbors will receive postcards.
+ * Correct endpoint: POST /recipients  (one request per contact)
+ * Body fields: mailing_list_id (int), name, address, address2, city, province, postal_code, country
+ * Pass subAccountId (the client's thanksioSubAccountId) for agency accounts.
  */
-export async function addContactsToList(listId: string, contacts: ThanksioContact[]): Promise<void> {
+export async function addContactsToList(
+  listId: string,
+  contacts: ThanksioContact[],
+  subAccountId?: string
+): Promise<void> {
+  const key = await apiKey();
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${await apiKey()}`,
+    Authorization: `Bearer ${key}`,
     "Content-Type": "application/json",
     Accept: "application/json",
   };
-  const res = await fetch(`${BASE_URL}/mailing-lists/${listId}/recipients`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ recipients: contacts }),
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Thanks.io add contacts error ${res.status}: ${text}`);
+  if (subAccountId) {
+    headers["X-Subaccount-Id"] = subAccountId;
+  }
+
+  // Thanks.io only supports one recipient per POST /recipients call
+  for (const contact of contacts) {
+    const res = await fetch(`${BASE_URL}/recipients`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        mailing_list_id: Number(listId),
+        name: contact.name ?? "Resident",
+        address: contact.address,
+        address2: contact.address2 ?? "",
+        city: contact.city,
+        province: contact.province,
+        postal_code: contact.postal_code,
+        country: contact.country ?? "US",
+      }),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(`Thanks.io add recipient error ${res.status}: ${text}`);
+    }
   }
 }
 

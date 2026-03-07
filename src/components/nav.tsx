@@ -7,7 +7,7 @@ const links = [
   { href: "/", label: "Dashboard", icon: "◉" },
   { href: "/actions", label: "Actions", icon: "✅" },
   { href: "/triggers", label: "Service Addresses", icon: "⚡" },
-  { href: "/campaigns", label: "ZIP Campaigns", icon: "📍" },
+  { href: "/campaigns", label: "City Campaigns", icon: "📍" },
   { href: "/clients", label: "Client Settings", icon: "⚙" },
   { href: "/budgets", label: "Budgets", icon: "💵" },
   { href: "/reports", label: "Reports", icon: "📊" },

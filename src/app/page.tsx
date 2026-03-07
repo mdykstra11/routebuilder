@@ -34,7 +34,7 @@ export default async function DashboardPage() {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatCard
-          label="Active ZIP Campaigns"
+          label="Active City Campaigns"
           value={data.activeCampaigns}
           icon="📍"
           highlight="blue"
@@ -145,7 +145,7 @@ export default async function DashboardPage() {
                     <div>
                       <div className="font-medium text-gray-800">{formatShortDate(drop.date)}</div>
                       <div className="text-gray-400 text-xs">
-                        {t.client.name} · ZIP {t.zipCode}
+                        {t.client.name} · {t.city}, {t.state}
                       </div>
                     </div>
                   </li>
@@ -168,7 +168,7 @@ export default async function DashboardPage() {
                   <li key={c.id}>
                     <Link href={`/campaigns/${c.id}`} className="block hover:bg-gray-50 -mx-2 px-2 py-1.5 rounded-lg transition-colors">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-gray-800">ZIP {c.zipCode}</span>
+                        <span className="text-sm font-medium text-gray-800">{c.city}, {c.state}</span>
                         <span className={`text-xs font-semibold ${days <= 2 ? "text-red-600" : "text-yellow-600"}`}>
                           {days === 0 ? "Today" : `${days}d left`}
                         </span>
@@ -193,7 +193,7 @@ export default async function DashboardPage() {
                 <li key={c.id}>
                   <Link href={`/campaigns/${c.id}`} className="block hover:bg-gray-50 -mx-2 px-2 py-1.5 rounded-lg transition-colors">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-gray-800">ZIP {c.zipCode}</span>
+                      <span className="text-sm font-medium text-gray-800">{c.city}, {c.state}</span>
                       <ExtendedBadge count={c.extensionCount} />
                     </div>
                     <div className="text-xs text-gray-400 mt-0.5">

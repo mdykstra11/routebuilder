@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const clientId = searchParams.get("clientId");
   const month = searchParams.get("month") || format(new Date(), "yyyy-MM");
-  const zipCode = searchParams.get("zipCode");
+  const city = searchParams.get("city");
   const campaignType = searchParams.get("campaignType");
   const status = searchParams.get("status");
 
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
   const campaigns = await prisma.zipCampaign.findMany({
     where: {
       ...(clientId && { clientId }),
-      ...(zipCode && { zipCode }),
+      ...(city && { city }),
       ...(campaignType && { campaignType }),
       ...(status && { status }),
       startDate: { lte: monthEnd },
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
     include: {
       client: { select: { id: true, name: true } },
     },
-    orderBy: [{ clientId: "asc" }, { zipCode: "asc" }],
+    orderBy: [{ clientId: "asc" }, { city: "asc" }],
   });
 
   const campaignBreakdown = campaigns.map((c) => ({

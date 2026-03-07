@@ -8,7 +8,8 @@ import { StatusBadge } from "@/components/ui/badge";
 
 type ZipCampaign = {
   id: string;
-  zipCode: string;
+  city: string;
+  state: string;
   campaignType: string;
   status: string;
   extensionCount: number;
@@ -40,7 +41,7 @@ type Client = { id: string; name: string };
 
 type SortKey = "serviceDate" | "client" | "zipCode" | "campaignType";
 type SortDir = "asc" | "desc";
-type GroupKey = "none" | "client" | "zipCode" | "campaignType";
+type GroupKey = "none" | "client" | "city" | "campaignType";
 
 function fmt(dateStr: string) {
   return new Date(dateStr).toLocaleDateString("en-US", {
@@ -68,6 +69,22 @@ export function TriggersClient({
 }) {
   const router = useRouter();
   const [showModal, setShowModal] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  async function handleDelete(id: string) {
+    setDeletingId(id);
+    setConfirmDeleteId(null);
+    try {
+      const res = await fetch(`/api/triggers/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Delete failed");
+      router.refresh();
+    } catch {
+      alert("Failed to delete address. Please try again.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   // Filters
   const [filterClient, setFilterClient] = useState("all");
@@ -140,7 +157,7 @@ export function TriggersClient({
     for (const t of sorted) {
       const key =
         groupBy === "client" ? t.client.name :
-        groupBy === "zipCode" ? t.zipCode :
+        groupBy === "city" ? `${t.city}, ${t.state}` :
         (t.thanksioListName ?? t.campaignType ?? "Unknown");
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(t);
@@ -214,7 +231,7 @@ export function TriggersClient({
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupKey)} className={selectCls}>
             <option value="none">None</option>
             <option value="client">Client</option>
-            <option value="zipCode">ZIP Code</option>
+            <option value="city">City</option>
             <option value="campaignType">Type</option>
           </select>
         </div>
@@ -246,12 +263,13 @@ export function TriggersClient({
                 <th className="th">Cost</th>
                 <th className="th">Campaign</th>
                 <th className="th">Status</th>
+                <th className="th w-10" />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={12} className="table-cell text-center text-gray-400 py-10">
+                  <td colSpan={13} className="table-cell text-center text-gray-400 py-10">
                     {activeFilters > 0
                       ? "No service addresses match the current filters."
                       : "No service addresses yet. Add your first one above."}
@@ -263,7 +281,7 @@ export function TriggersClient({
                 <React.Fragment key={label ?? "__ungrouped__"}>
                   {label !== null && (
                     <tr key={`group-${label}`} className="bg-gray-50 border-t-2 border-gray-200">
-                      <td colSpan={12} className="px-4 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                      <td colSpan={13} className="px-4 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">
                         {label}
                         <span className="ml-2 font-normal normal-case text-gray-400">({rows.length})</span>
                       </td>
@@ -299,7 +317,7 @@ export function TriggersClient({
                                 href={`/campaigns/${linkedCampaign.id}`}
                                 className="text-xs text-blue-600 hover:underline"
                               >
-                                ZIP {linkedCampaign.zipCode}
+                                {linkedCampaign.city}, {linkedCampaign.state}
                               </Link>
                               <div className="flex gap-1 flex-wrap">
                                 <StatusBadge status={linkedCampaign.status} />
@@ -316,6 +334,33 @@ export function TriggersClient({
                         </td>
                         <td className="table-cell">
                           <StatusBadge status={t.status} />
+                        </td>
+                        <td className="table-cell text-right pr-3">
+                          {confirmDeleteId === t.id ? (
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                onClick={() => handleDelete(t.id)}
+                                className="text-xs px-2 py-1 bg-red-600 text-white rounded hover:bg-red-700"
+                              >
+                                {deletingId === t.id ? "…" : "Yes, delete"}
+                              </button>
+                              <button
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="text-xs px-2 py-1 text-gray-500 hover:text-gray-700"
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => setConfirmDeleteId(t.id)}
+                              disabled={deletingId === t.id}
+                              className="text-gray-300 hover:text-red-400 transition-colors disabled:opacity-40"
+                              title="Delete address"
+                            >
+                              🗑
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

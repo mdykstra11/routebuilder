@@ -32,7 +32,8 @@ export async function GET(req: Request) {
           zipCampaign: {
             select: {
               id: true,
-              zipCode: true,
+              city: true,
+              state: true,
               campaignType: true,
               status: true,
               extensionCount: true,
@@ -59,15 +60,17 @@ export async function POST(req: Request) {
 
   const client = await prisma.client.findUnique({
     where: { id: body.clientId },
-    select: { postcardUnitCost: true },
+    select: { postcardUnitCost: true, thanksioSubAccountId: true },
   });
   const postcardUnitCost = client?.postcardUnitCost ?? 0.75;
+  const thanksioSubAccountId = client?.thanksioSubAccountId ?? undefined;
   const estimatedPostcardCost = calculateProjectedPostcardCost(totalPostcards, postcardUnitCost);
 
-  // Check for existing ZIP campaign
+  // Check for existing city campaign
   const existingCampaign = await findMatchingZipCampaign(
     body.clientId,
-    body.zipCode,
+    body.city,
+    body.state,
     body.thanksioListId ?? null,
     body.campaignType ?? null,
     serviceDate
@@ -109,7 +112,8 @@ export async function POST(req: Request) {
     {
       clientId: body.clientId,
       serviceDate,
-      zipCode: body.zipCode,
+      city: body.city,
+      state: body.state,
       campaignType: body.campaignType ?? null,
       thanksioListId: body.thanksioListId ?? null,
       thanksioListName: body.thanksioListName ?? null,
@@ -126,7 +130,8 @@ export async function POST(req: Request) {
     triggerId: trigger.id,
     clientId: body.clientId,
     address1: body.address1,
-    zipCode: body.zipCode,
+    city: body.city,
+    state: body.state,
     campaignType: body.campaignType ?? null,
     thanksioListName: body.thanksioListName ?? null,
     postcardOrderDate: dates.orderDate,
@@ -136,18 +141,29 @@ export async function POST(req: Request) {
     oldEndDate,
   });
 
-  // Add contact to Thanks.io mailing list (non-blocking — log error but don't fail the save)
+  // Add contact to Thanks.io mailing list (blocking — report success/failure in response)
+  let thanksioSuccess = false;
+  let thanksioError: string | null = null;
   if (body.thanksioListId && body.address1 && body.zipCode) {
-    addContactsToList(body.thanksioListId, [{
-      first_name: "Resident",
-      address1: body.address1,
-      address2: body.address2 || undefined,
-      city: body.city || "",
-      state: body.state || "",
-      zip_code: body.zipCode,
-    }]).catch((err: Error) => {
-      console.error("[Thanks.io] Failed to add contact to list:", err.message);
-    });
+    try {
+      await addContactsToList(
+        body.thanksioListId,
+        [{
+          name: "Resident",
+          address: body.address1,
+          address2: body.address2 || undefined,
+          city: body.city || "",
+          province: body.state || "",
+          postal_code: body.zipCode,
+          country: "US",
+        }],
+        thanksioSubAccountId
+      );
+      thanksioSuccess = true;
+    } catch (err) {
+      thanksioError = err instanceof Error ? err.message : String(err);
+      console.error("[Thanks.io] Failed to add contact to list:", thanksioError);
+    }
   }
 
   await prisma.activityLog.create({
@@ -164,6 +180,7 @@ export async function POST(req: Request) {
     {
       trigger,
       campaign: campaignResult,
+      thanksio: { success: thanksioSuccess, error: thanksioError },
     },
     { status: 201 }
   );

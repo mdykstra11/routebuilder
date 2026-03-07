@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { refreshCampaignStatuses, calculateProjectedMetaCostForMonth } from "@/lib/business-logic";
 import { formatDate, formatCurrency, campaignTypeLabel, daysRemaining } from "@/lib/utils";
 import { StatusBadge, ExtendedBadge } from "@/components/ui/badge";
+import { DeleteCampaignButton } from "@/components/campaigns/delete-campaign-button";
 import Link from "next/link";
 import { format } from "date-fns";
 
@@ -39,7 +40,7 @@ export default async function CampaignsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">ZIP Campaigns</h1>
+          <h1 className="text-2xl font-bold text-gray-900">City Campaigns</h1>
           <p className="text-sm text-gray-500 mt-0.5">
             {active.length} active · {completed.length} completed/paused
           </p>
@@ -65,7 +66,8 @@ export default async function CampaignsPage() {
 
 type CampaignRow = {
   id: string;
-  zipCode: string;
+  city: string;
+  state: string;
   campaignType: string | null;
   status: string;
   startDate: Date;
@@ -102,7 +104,7 @@ function CampaignsTable({
           <thead>
             <tr>
               <th className="th">Client</th>
-              <th className="th">ZIP</th>
+              <th className="th">City</th>
               <th className="th">Type</th>
               <th className="th">Start</th>
               <th className="th">End</th>
@@ -128,7 +130,7 @@ function CampaignsTable({
               return (
                 <tr key={c.id} className="hover:bg-gray-50 transition-colors">
                   <td className="table-cell font-medium text-gray-800">{c.client.name}</td>
-                  <td className="table-cell font-mono text-gray-700">{c.zipCode}</td>
+                  <td className="table-cell text-gray-700">{c.city}, {c.state}</td>
                   <td className="table-cell">
                     <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full font-medium">
                       {campaignTypeLabel(c.campaignType ?? "")}
@@ -155,12 +157,15 @@ function CampaignsTable({
                     <StatusBadge status={c.status} />
                   </td>
                   <td className="table-cell">
-                    <Link
-                      href={`/campaigns/${c.id}`}
-                      className="text-xs text-blue-600 hover:underline font-medium"
-                    >
-                      View →
-                    </Link>
+                    <div className="flex items-center gap-3">
+                      <Link
+                        href={`/campaigns/${c.id}`}
+                        className="text-xs text-blue-600 hover:underline font-medium"
+                      >
+                        View →
+                      </Link>
+                      <DeleteCampaignButton campaignId={c.id} />
+                    </div>
                   </td>
                 </tr>
               );

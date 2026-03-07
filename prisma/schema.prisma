@@ -4,8 +4,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Client {
@@ -94,7 +95,8 @@ model ServiceTrigger {
 model ZipCampaign {
   id               String    @id @default(cuid())
   clientId         String
-  zipCode          String
+  city             String
+  state            String
   campaignType     String?   // kept for legacy data; new entries use thanksioListId
   thanksioListId   String?
   thanksioListName String?

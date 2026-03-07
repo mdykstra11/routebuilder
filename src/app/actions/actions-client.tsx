@@ -19,7 +19,6 @@ type ActionItem = {
 };
 
 const ACTION_ICONS: Record<string, string> = {
-  add_to_thanksio: "📬",
   create_meta_campaign: "🚀",
   start_meta_campaign: "▶️",
   stop_meta_campaign: "⏹️",
@@ -28,7 +27,6 @@ const ACTION_ICONS: Record<string, string> = {
 };
 
 const ACTION_COLORS: Record<string, string> = {
-  add_to_thanksio: "bg-blue-50 border-blue-200",
   create_meta_campaign: "bg-green-50 border-green-200",
   start_meta_campaign: "bg-green-50 border-green-200",
   stop_meta_campaign: "bg-red-50 border-red-200",

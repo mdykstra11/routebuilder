@@ -7,9 +7,10 @@ interface ModalProps {
   onClose: () => void;
   children: React.ReactNode;
   wide?: boolean;
+  extraWide?: boolean;
 }
 
-export function Modal({ title, onClose, children, wide }: ModalProps) {
+export function Modal({ title, onClose, children, wide, extraWide }: ModalProps) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -28,7 +29,7 @@ export function Modal({ title, onClose, children, wide }: ModalProps) {
       {/* Dialog */}
       <div
         className={`relative bg-white rounded-xl shadow-2xl z-10 flex flex-col max-h-[90vh] ${
-          wide ? "w-full max-w-3xl" : "w-full max-w-xl"
+          extraWide ? "w-full max-w-5xl" : wide ? "w-full max-w-3xl" : "w-full max-w-xl"
         } mx-4`}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-none">

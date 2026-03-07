@@ -11,14 +11,14 @@ export const dynamic = "force-dynamic";
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: { clientId?: string; month?: string; zipCode?: string; campaignType?: string; status?: string };
+  searchParams: { clientId?: string; month?: string; city?: string; campaignType?: string; status?: string };
 }) {
   await refreshCampaignStatuses();
 
   const today = new Date();
   const month = searchParams.month || format(today, "yyyy-MM");
   const clientId = searchParams.clientId;
-  const zipCode = searchParams.zipCode;
+  const city = searchParams.city;
   const campaignType = searchParams.campaignType;
   const status = searchParams.status;
 
@@ -45,14 +45,14 @@ export default async function ReportsPage({
   const campaigns = await prisma.zipCampaign.findMany({
     where: {
       ...(clientId && { clientId }),
-      ...(zipCode && { zipCode }),
+      ...(city && { city }),
       ...(campaignType && { campaignType }),
       ...(status && { status }),
       startDate: { lte: monthEnd },
       scheduledEndDate: { gte: monthStart },
     },
     include: { client: { select: { id: true, name: true } } },
-    orderBy: [{ clientId: "asc" }, { zipCode: "asc" }],
+    orderBy: [{ clientId: "asc" }, { city: "asc" }],
   });
 
   const campaignsWithSpend = campaigns.map((c) => ({
@@ -84,10 +84,11 @@ export default async function ReportsPage({
 
   // CSV export data (stringified for the client button)
   const csvData = [
-    ["Client", "ZIP", "Type", "Status", "Start", "End", "Daily Budget", "Projected Meta"],
+    ["Client", "City", "State", "Type", "Status", "Start", "End", "Daily Budget", "Projected Meta"],
     ...campaignsWithSpend.map((c) => [
       c.client.name,
-      c.zipCode,
+      c.city,
+      c.state,
       c.campaignType,
       c.status,
       format(new Date(c.startDate), "yyyy-MM-dd"),
@@ -168,7 +169,7 @@ export default async function ReportsPage({
               <thead>
                 <tr>
                   <th className="th">Client</th>
-                  <th className="th">ZIP</th>
+                  <th className="th">City</th>
                   <th className="th">Type</th>
                   <th className="th">Status</th>
                   <th className="th">Start</th>
@@ -181,7 +182,7 @@ export default async function ReportsPage({
                 {campaignsWithSpend.map((c) => (
                   <tr key={c.id} className="hover:bg-gray-50">
                     <td className="table-cell font-medium text-gray-800">{c.client.name}</td>
-                    <td className="table-cell font-mono text-gray-700">{c.zipCode}</td>
+                    <td className="table-cell text-gray-700">{c.city}, {c.state}</td>
                     <td className="table-cell">
                       <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full">
                         {campaignTypeLabel(c.campaignType ?? "")}

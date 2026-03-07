@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { format, addMonths, startOfMonth } from "date-fns";
 import { CampaignActions } from "./campaign-actions";
+import { DeleteCampaignButton } from "@/components/campaigns/delete-campaign-button";
 
 export const dynamic = "force-dynamic";
 
@@ -58,14 +59,17 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
         <div>
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl font-bold text-gray-900">
-              ZIP {campaign.zipCode} — {campaignTypeLabel(campaign.campaignType ?? "")}
+              {campaign.city}, {campaign.state} — {campaignTypeLabel(campaign.campaignType ?? "")}
             </h1>
             <StatusBadge status={campaign.status} />
             <ExtendedBadge count={campaign.extensionCount} />
           </div>
           <p className="text-sm text-gray-500 mt-1">{campaign.client.name}</p>
         </div>
-        <CampaignActions campaignId={campaign.id} currentStatus={campaign.status} />
+        <div className="flex items-center gap-3">
+          <CampaignActions campaignId={campaign.id} currentStatus={campaign.status} />
+          <DeleteCampaignButton campaignId={campaign.id} redirectAfter="/campaigns" />
+        </div>
       </div>
 
       {/* Info cards */}

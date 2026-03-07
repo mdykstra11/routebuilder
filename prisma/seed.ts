@@ -76,16 +76,16 @@ async function main() {
 
   // ─── Green Pest Pro Service Triggers ─────────────────────────────────────
   //
-  // ZIP 33618 (pest): 3 triggers → campaign extends twice
+  // Tampa, FL (pest): 3 triggers → campaign extends twice
   //   Trigger A: Feb 10 → campaign Feb 17 – Mar 10
   //   Trigger B: Feb 20 → extends to Mar 20 (ext #1)
   //   Trigger C: Mar 1  → extends to Mar 29 (ext #2)
   //
-  // ZIP 33605 (pest): 2 triggers → campaign extends once
+  // Ybor City, FL (pest): 2 triggers → campaign extends once
   //   Trigger D: Feb 15 → campaign Feb 22 – Mar 15
   //   Trigger E: Mar 3  → extends to Mar 31 (ext #1)
   //
-  // ZIP 33614 (termite): 1 trigger → standalone campaign crossing Apr
+  // Tampa, FL (termite): 1 trigger → standalone campaign crossing Apr
   //   Trigger F: Mar 5  → campaign Mar 12 – Apr 2
 
   const gpUnit = 0.85;
@@ -112,14 +112,15 @@ async function main() {
     },
   });
 
-  // Campaign for ZIP 33618 — created from Trigger A
+  // Campaign for Tampa, FL — created from Trigger A
   const gpCampaign33618 = await prisma.zipCampaign.create({
     data: {
       clientId: greenPest.id,
-      zipCode: "33618",
+      city: "Tampa",
+      state: "FL",
       campaignType: "pest",
-      metaCampaignName: "Green Pest Pro - ZIP 33618 - pest",
-      metaAdSetName: "Green Pest Pro - ZIP 33618 - pest - AdSet",
+      metaCampaignName: "Green Pest Pro - Tampa, FL - pest",
+      metaAdSetName: "Green Pest Pro - Tampa, FL - pest - AdSet",
       startDate: aDates.postcard1DeliveryDate,        // Feb 17
       scheduledEndDate: addDays(aSvc, 28),             // Mar 10
       dailyAdBudget: gpDaily,
@@ -268,10 +269,11 @@ async function main() {
   const gpCampaign33605 = await prisma.zipCampaign.create({
     data: {
       clientId: greenPest.id,
-      zipCode: "33605",
+      city: "Ybor City",
+      state: "FL",
       campaignType: "pest",
-      metaCampaignName: "Green Pest Pro - ZIP 33605 - pest",
-      metaAdSetName: "Green Pest Pro - ZIP 33605 - pest - AdSet",
+      metaCampaignName: "Green Pest Pro - Ybor City, FL - pest",
+      metaAdSetName: "Green Pest Pro - Ybor City, FL - pest - AdSet",
       startDate: dDates.postcard1DeliveryDate, // Feb 22
       scheduledEndDate: addDays(dSvc, 28),      // Mar 15
       dailyAdBudget: gpDaily,
@@ -365,10 +367,11 @@ async function main() {
   const gpCampaign33614 = await prisma.zipCampaign.create({
     data: {
       clientId: greenPest.id,
-      zipCode: "33614",
+      city: "Tampa",
+      state: "FL",
       campaignType: "termite",
-      metaCampaignName: "Green Pest Pro - ZIP 33614 - termite",
-      metaAdSetName: "Green Pest Pro - ZIP 33614 - termite - AdSet",
+      metaCampaignName: "Green Pest Pro - Tampa, FL - termite",
+      metaAdSetName: "Green Pest Pro - Tampa, FL - termite - AdSet",
       startDate: fDates.postcard1DeliveryDate, // Mar 12
       scheduledEndDate: addDays(fSvc, 28),      // Apr 2
       dailyAdBudget: gpDaily,
@@ -393,7 +396,7 @@ async function main() {
       entityType: "trigger",
       entityId: fTrigger.id,
       actionType: "created",
-      message: "New trigger at 7822 N Dale Mabry Hwy (ZIP 33614). New ZIP campaign created.",
+      message: "New trigger at 7822 N Dale Mabry Hwy (Tampa, FL). New city campaign created.",
     },
   });
 
@@ -401,15 +404,15 @@ async function main() {
 
   // ─── BugOff Solutions Service Triggers ───────────────────────────────────
   //
-  // ZIP 33618 (pest): 2 triggers → campaign extends once
+  // Tampa, FL (pest): 2 triggers → campaign extends once
   //   Trigger G: Feb 18 → campaign Feb 25 – Mar 18
   //   Trigger H: Mar 2  → extends to Mar 30 (ext #1)
   //
-  // ZIP 33612 (rodent): 2 triggers → campaign extends once, crosses April
+  // North Tampa, FL (rodent): 2 triggers → campaign extends once, crosses April
   //   Trigger I: Feb 25 → campaign Mar 4 – Mar 25
   //   Trigger J: Mar 8  → extends to Apr 5 (ext #1)
   //
-  // ZIP 33601 (mosquito): 1 trigger → crosses April
+  // Downtown Tampa, FL (mosquito): 1 trigger → crosses April
   //   Trigger K: Mar 5  → campaign Mar 12 – Apr 2
 
   const boUnit = 0.75;
@@ -439,10 +442,11 @@ async function main() {
   const boCampaign33618 = await prisma.zipCampaign.create({
     data: {
       clientId: bugOff.id,
-      zipCode: "33618",
+      city: "Tampa",
+      state: "FL",
       campaignType: "pest",
-      metaCampaignName: "BugOff Solutions - ZIP 33618 - pest",
-      metaAdSetName: "BugOff Solutions - ZIP 33618 - pest - AdSet",
+      metaCampaignName: "BugOff Solutions - Tampa, FL - pest",
+      metaAdSetName: "BugOff Solutions - Tampa, FL - pest - AdSet",
       startDate: gDates.postcard1DeliveryDate, // Feb 25
       scheduledEndDate: addDays(gSvc, 28),      // Mar 18
       dailyAdBudget: boDaily,
@@ -536,10 +540,11 @@ async function main() {
   const boCampaign33612 = await prisma.zipCampaign.create({
     data: {
       clientId: bugOff.id,
-      zipCode: "33612",
+      city: "North Tampa",
+      state: "FL",
       campaignType: "rodent",
-      metaCampaignName: "BugOff Solutions - ZIP 33612 - rodent",
-      metaAdSetName: "BugOff Solutions - ZIP 33612 - rodent - AdSet",
+      metaCampaignName: "BugOff Solutions - North Tampa, FL - rodent",
+      metaAdSetName: "BugOff Solutions - North Tampa, FL - rodent - AdSet",
       startDate: iDates.postcard1DeliveryDate, // Mar 4
       scheduledEndDate: addDays(iSvc, 28),      // Mar 25
       dailyAdBudget: boDaily,
@@ -633,10 +638,11 @@ async function main() {
   const boCampaign33601 = await prisma.zipCampaign.create({
     data: {
       clientId: bugOff.id,
-      zipCode: "33601",
+      city: "Downtown Tampa",
+      state: "FL",
       campaignType: "mosquito",
-      metaCampaignName: "BugOff Solutions - ZIP 33601 - mosquito",
-      metaAdSetName: "BugOff Solutions - ZIP 33601 - mosquito - AdSet",
+      metaCampaignName: "BugOff Solutions - Downtown Tampa, FL - mosquito",
+      metaAdSetName: "BugOff Solutions - Downtown Tampa, FL - mosquito - AdSet",
       startDate: kDates.postcard1DeliveryDate, // Mar 12
       scheduledEndDate: addDays(kSvc, 28),      // Apr 2
       dailyAdBudget: boDaily,
@@ -661,7 +667,7 @@ async function main() {
       entityType: "trigger",
       entityId: kTrigger.id,
       actionType: "created",
-      message: "New trigger at 1200 E Kennedy Blvd (ZIP 33601). New mosquito ZIP campaign created.",
+      message: "New trigger at 1200 E Kennedy Blvd (Downtown Tampa, FL). New mosquito city campaign created.",
     },
   });
 
@@ -682,63 +688,63 @@ async function main() {
         entityType: "trigger",
         entityId: aTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 4812 Ehrlich Rd. ZIP campaign created for 33618.",
+        message: "Service trigger created for 4812 Ehrlich Rd. City campaign created for Tampa, FL.",
       },
       {
         clientId: greenPest.id,
         entityType: "trigger",
         entityId: bTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 4920 Northdale Blvd. Linked to existing 33618 campaign.",
+        message: "Service trigger created for 4920 Northdale Blvd. Linked to existing Tampa, FL campaign.",
       },
       {
         clientId: greenPest.id,
         entityType: "trigger",
         entityId: cTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 5105 Ehrlich Rd. Linked to existing 33618 campaign.",
+        message: "Service trigger created for 5105 Ehrlich Rd. Linked to existing Tampa, FL campaign.",
       },
       {
         clientId: greenPest.id,
         entityType: "trigger",
         entityId: dTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 3201 W Busch Blvd. ZIP campaign created for 33605.",
+        message: "Service trigger created for 3201 W Busch Blvd. City campaign created for Ybor City, FL.",
       },
       {
         clientId: greenPest.id,
         entityType: "trigger",
         entityId: eTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 3408 N 15th St. Linked to existing 33605 campaign.",
+        message: "Service trigger created for 3408 N 15th St. Linked to existing Ybor City, FL campaign.",
       },
       {
         clientId: bugOff.id,
         entityType: "trigger",
         entityId: gTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 5201 Gunn Hwy. ZIP campaign created for 33618.",
+        message: "Service trigger created for 5201 Gunn Hwy. City campaign created for Tampa, FL.",
       },
       {
         clientId: bugOff.id,
         entityType: "trigger",
         entityId: hTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 5308 Gunn Hwy. Linked to existing 33618 campaign.",
+        message: "Service trigger created for 5308 Gunn Hwy. Linked to existing Tampa, FL campaign.",
       },
       {
         clientId: bugOff.id,
         entityType: "trigger",
         entityId: iTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 8820 N Armenia Ave. ZIP campaign created for 33612.",
+        message: "Service trigger created for 8820 N Armenia Ave. City campaign created for North Tampa, FL.",
       },
       {
         clientId: bugOff.id,
         entityType: "trigger",
         entityId: jTrigger.id,
         actionType: "created",
-        message: "Service trigger created for 9010 N 15th St. Linked to existing 33612 campaign.",
+        message: "Service trigger created for 9010 N 15th St. Linked to existing North Tampa, FL campaign.",
       },
     ],
   });
@@ -750,157 +756,81 @@ async function main() {
 
   await prisma.actionItem.createMany({
     data: [
-      // ── Green Pest Pro — Trigger A (Feb 10, ZIP 33618) — all done ──────────
-      {
-        clientId: greenPest.id, entityType: "trigger", entityId: aTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 4812 Ehrlich Rd (ZIP 33618) to Thanks.io postcard campaign for Pest.",
-        dueDate: d("2026-02-10"), status: "done", completedAt: d("2026-02-10"),
-      },
+      // ── Green Pest Pro — Campaign A (Tampa, FL pest) ──────────────────────
       {
         clientId: greenPest.id, entityType: "campaign", entityId: gpCampaign33618.id,
         actionType: "create_meta_campaign", title: "Create Meta Campaign",
-        description: "Create a new Meta campaign for ZIP 33618 (Pest). Campaign starts Feb 17, 2026.",
+        description: "Create a new Meta campaign for Tampa, FL (Pest). Campaign starts Feb 17, 2026.",
         dueDate: d("2026-02-17"), status: "done", completedAt: d("2026-02-17"),
       },
-
-      // ── Green Pest Pro — Trigger B (Feb 20, extension #1) — all done ──────
-      {
-        clientId: greenPest.id, entityType: "trigger", entityId: bTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 4920 Northdale Blvd (ZIP 33618) to Thanks.io postcard campaign for Pest.",
-        dueDate: d("2026-02-20"), status: "done", completedAt: d("2026-02-20"),
-      },
       {
         clientId: greenPest.id, entityType: "campaign", entityId: gpCampaign33618.id,
         actionType: "update_meta_end_date", title: "Update Meta End Date",
-        description: "Extend Meta campaign for ZIP 33618 (Pest) to Mar 20, 2026.",
+        description: "Extend Meta campaign for Tampa, FL (Pest) to Mar 20, 2026.",
         dueDate: d("2026-03-10"), status: "done", completedAt: d("2026-02-21"),
       },
-
-      // ── Green Pest Pro — Trigger C (Mar 1, extension #2) — update overdue ─
-      {
-        clientId: greenPest.id, entityType: "trigger", entityId: cTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 5105 Ehrlich Rd (ZIP 33618) to Thanks.io postcard campaign for Pest.",
-        dueDate: d("2026-03-01"), status: "done", completedAt: d("2026-03-01"),
-      },
       {
         clientId: greenPest.id, entityType: "campaign", entityId: gpCampaign33618.id,
         actionType: "update_meta_end_date", title: "Update Meta End Date",
-        description: "Extend Meta campaign for ZIP 33618 (Pest) to Mar 29, 2026.",
+        description: "Extend Meta campaign for Tampa, FL (Pest) to Mar 29, 2026.",
         dueDate: d("2026-03-20"), status: "pending", // overdue — was due Mar 20
       },
 
-      // ── Green Pest Pro — Trigger D (Feb 15, ZIP 33605) — all done ─────────
-      {
-        clientId: greenPest.id, entityType: "trigger", entityId: dTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 3201 W Busch Blvd (ZIP 33605) to Thanks.io postcard campaign for Pest.",
-        dueDate: d("2026-02-15"), status: "done", completedAt: d("2026-02-15"),
-      },
+      // ── Green Pest Pro — Campaign D (Ybor City, FL pest) ─────────────────
       {
         clientId: greenPest.id, entityType: "campaign", entityId: gpCampaign33605.id,
         actionType: "create_meta_campaign", title: "Create Meta Campaign",
-        description: "Create a new Meta campaign for ZIP 33605 (Pest). Campaign starts Feb 22, 2026.",
+        description: "Create a new Meta campaign for Ybor City, FL (Pest). Campaign starts Feb 22, 2026.",
         dueDate: d("2026-02-22"), status: "done", completedAt: d("2026-02-22"),
-      },
-
-      // ── Green Pest Pro — Trigger E (Mar 3, ZIP 33605 ext) — update pending ─
-      {
-        clientId: greenPest.id, entityType: "trigger", entityId: eTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 3408 N 15th St (ZIP 33605) to Thanks.io postcard campaign for Pest.",
-        dueDate: d("2026-03-03"), status: "done", completedAt: d("2026-03-03"),
       },
       {
         clientId: greenPest.id, entityType: "campaign", entityId: gpCampaign33605.id,
         actionType: "update_meta_end_date", title: "Update Meta End Date",
-        description: "Extend Meta campaign for ZIP 33605 (Pest) to Mar 31, 2026.",
+        description: "Extend Meta campaign for Ybor City, FL (Pest) to Mar 31, 2026.",
         dueDate: d("2026-03-15"), status: "pending", // overdue — was due Mar 15
       },
 
-      // ── Green Pest Pro — Trigger F (Mar 5, ZIP 33614 termite) — pending ───
-      {
-        clientId: greenPest.id, entityType: "trigger", entityId: fTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 7822 N Dale Mabry Hwy (ZIP 33614) to Thanks.io postcard campaign for Termite.",
-        dueDate: d("2026-03-05"), status: "pending",
-      },
+      // ── Green Pest Pro — Campaign F (Tampa, FL termite) — pending ─────────
       {
         clientId: greenPest.id, entityType: "campaign", entityId: gpCampaign33614.id,
         actionType: "create_meta_campaign", title: "Create Meta Campaign",
-        description: "Create a new Meta campaign for ZIP 33614 (Termite). Campaign starts Mar 12, 2026.",
+        description: "Create a new Meta campaign for Tampa, FL (Termite). Campaign starts Mar 12, 2026.",
         dueDate: d("2026-03-12"), status: "pending",
       },
 
-      // ── BugOff Solutions — Trigger G (Feb 18, ZIP 33618) — all done ───────
-      {
-        clientId: bugOff.id, entityType: "trigger", entityId: gTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 5201 Gunn Hwy (ZIP 33618) to Thanks.io postcard campaign for Pest.",
-        dueDate: d("2026-02-18"), status: "done", completedAt: d("2026-02-18"),
-      },
+      // ── BugOff Solutions — Campaign G (Tampa, FL pest) ───────────────────
       {
         clientId: bugOff.id, entityType: "campaign", entityId: boCampaign33618.id,
         actionType: "create_meta_campaign", title: "Create Meta Campaign",
-        description: "Create a new Meta campaign for ZIP 33618 (Pest). Campaign starts Feb 25, 2026.",
+        description: "Create a new Meta campaign for Tampa, FL (Pest). Campaign starts Feb 25, 2026.",
         dueDate: d("2026-02-25"), status: "done", completedAt: d("2026-02-25"),
-      },
-
-      // ── BugOff Solutions — Trigger H (Mar 2, ZIP 33618 ext) — done ────────
-      {
-        clientId: bugOff.id, entityType: "trigger", entityId: hTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 5308 Gunn Hwy (ZIP 33618) to Thanks.io postcard campaign for Pest.",
-        dueDate: d("2026-03-02"), status: "done", completedAt: d("2026-03-02"),
       },
       {
         clientId: bugOff.id, entityType: "campaign", entityId: boCampaign33618.id,
         actionType: "update_meta_end_date", title: "Update Meta End Date",
-        description: "Extend Meta campaign for ZIP 33618 (Pest) to Mar 30, 2026.",
+        description: "Extend Meta campaign for Tampa, FL (Pest) to Mar 30, 2026.",
         dueDate: d("2026-03-18"), status: "done", completedAt: d("2026-03-04"),
       },
 
-      // ── BugOff Solutions — Trigger I (Feb 25, ZIP 33612) — all done ───────
-      {
-        clientId: bugOff.id, entityType: "trigger", entityId: iTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 8820 N Armenia Ave (ZIP 33612) to Thanks.io postcard campaign for Rodent.",
-        dueDate: d("2026-02-25"), status: "done", completedAt: d("2026-02-25"),
-      },
+      // ── BugOff Solutions — Campaign I (North Tampa, FL rodent) ───────────
       {
         clientId: bugOff.id, entityType: "campaign", entityId: boCampaign33612.id,
         actionType: "create_meta_campaign", title: "Create Meta Campaign",
-        description: "Create a new Meta campaign for ZIP 33612 (Rodent). Campaign starts Mar 4, 2026.",
+        description: "Create a new Meta campaign for North Tampa, FL (Rodent). Campaign starts Mar 4, 2026.",
         dueDate: d("2026-03-04"), status: "done", completedAt: d("2026-03-04"),
-      },
-
-      // ── BugOff Solutions — Trigger J (Mar 8, ZIP 33612 ext) — pending ─────
-      {
-        clientId: bugOff.id, entityType: "trigger", entityId: jTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 9010 N 15th St (ZIP 33612) to Thanks.io postcard campaign for Rodent.",
-        dueDate: d("2026-03-08"), status: "pending",
       },
       {
         clientId: bugOff.id, entityType: "campaign", entityId: boCampaign33612.id,
         actionType: "update_meta_end_date", title: "Update Meta End Date",
-        description: "Extend Meta campaign for ZIP 33612 (Rodent) to Apr 5, 2026.",
+        description: "Extend Meta campaign for North Tampa, FL (Rodent) to Apr 5, 2026.",
         dueDate: d("2026-03-25"), status: "pending",
       },
 
-      // ── BugOff Solutions — Trigger K (Mar 5, ZIP 33601 mosquito) — pending ─
-      {
-        clientId: bugOff.id, entityType: "trigger", entityId: kTrigger.id,
-        actionType: "add_to_thanksio", title: "Add to Thanks.io",
-        description: "Add 1200 E Kennedy Blvd (ZIP 33601) to Thanks.io postcard campaign for Mosquito.",
-        dueDate: d("2026-03-05"), status: "pending",
-      },
+      // ── BugOff Solutions — Campaign K (Downtown Tampa, FL mosquito) ───────
       {
         clientId: bugOff.id, entityType: "campaign", entityId: boCampaign33601.id,
         actionType: "create_meta_campaign", title: "Create Meta Campaign",
-        description: "Create a new Meta campaign for ZIP 33601 (Mosquito). Campaign starts Mar 12, 2026.",
+        description: "Create a new Meta campaign for Downtown Tampa, FL (Mosquito). Campaign starts Mar 12, 2026.",
         dueDate: d("2026-03-12"), status: "pending",
       },
     ],

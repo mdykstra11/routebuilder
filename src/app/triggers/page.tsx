@@ -13,7 +13,8 @@ export default async function TriggersPage() {
             zipCampaign: {
               select: {
                 id: true,
-                zipCode: true,
+                city: true,
+                state: true,
                 campaignType: true,
                 status: true,
                 extensionCount: true,

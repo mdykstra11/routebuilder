@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react"; // useCallback kept for handleSelectAddress memoization
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Modal } from "@/components/ui/modal";
 import { formatDate } from "@/lib/utils";
 
@@ -61,7 +61,6 @@ interface NominatimResult {
   };
 }
 
-// Free address autocomplete using Nominatim (OpenStreetMap, no API key needed)
 function AddressAutocompleteInput({
   value,
   onChange,
@@ -87,7 +86,6 @@ function AddressAutocompleteInput({
         const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(v)}&format=json&addressdetails=1&limit=5&countrycodes=us`;
         const res = await fetch(url, { headers: { "Accept-Language": "en" } });
         const data: NominatimResult[] = await res.json();
-        // Only show results that have a road (skip pure POI or city results)
         const filtered = data.filter((r) => r.address?.road);
         setSuggestions(filtered);
         setOpen(filtered.length > 0);
@@ -108,7 +106,6 @@ function AddressAutocompleteInput({
     setOpen(false);
   }
 
-  // Close dropdown on outside click
   useEffect(() => {
     function handler(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -155,33 +152,52 @@ function AddressAutocompleteInput({
   );
 }
 
+// Today's date as YYYY-MM-DD (local time)
+function todayString() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function emptyRow(): AddressEntry {
+  return { address1: "", address2: "", city: "", state: "FL", zipCode: "" };
+}
+
 export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Shared fields for the batch
+  // Shared fields
   const [clientId, setClientId] = useState(clients[0]?.id ?? "");
-  const [serviceDate, setServiceDate] = useState("");
   const [selectedListId, setSelectedListId] = useState("");
   const [notes, setNotes] = useState("");
+
+  // Entered date defaults to today, not shown in form
+  const enteredDate = todayString();
 
   // Client data
   const [clientSubAccountId, setClientSubAccountId] = useState<string | null>(null);
   const [listConfigs, setListConfigs] = useState<MailingListConfig[]>([]);
   const [listConfigsLoading, setListConfigsLoading] = useState(false);
 
-  // The selected list's config
   const selectedListConfig = listConfigs.find((c) => c.thanksioListId === selectedListId) ?? null;
 
-  // Address queue
-  const [addresses, setAddresses] = useState<AddressEntry[]>([]);
-  const [currentAddress, setCurrentAddress] = useState<AddressEntry>({
-    address1: "", address2: "", city: "", state: "FL", zipCode: "",
-  });
-  const [addError, setAddError] = useState<string | null>(null);
+  // Multiple address rows shown simultaneously
+  const [rows, setRows] = useState<AddressEntry[]>([emptyRow()]);
 
-  function setCA(field: keyof AddressEntry, value: string) {
-    setCurrentAddress((a) => ({ ...a, [field]: value }));
+  function updateRow(i: number, field: keyof AddressEntry, value: string) {
+    setRows((prev) => prev.map((r, j) => j === i ? { ...r, [field]: value } : r));
+  }
+
+  const handleSelectAddress = useCallback((i: number) => (addr: { address1: string; city: string; state: string; zipCode: string }) => {
+    setRows((prev) => prev.map((r, j) => j === i ? { ...r, ...addr } : r));
+  }, []);
+
+  function addRow() {
+    setRows((prev) => [...prev, emptyRow()]);
+  }
+
+  function removeRow(i: number) {
+    setRows((prev) => prev.length === 1 ? [emptyRow()] : prev.filter((_, j) => j !== i));
   }
 
   // Fetch client info + list configs when client changes
@@ -206,44 +222,24 @@ export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalPr
       .finally(() => setListConfigsLoading(false));
   }, [clientId]);
 
-  // Auto-compute postcard dates for display
-  const computedDates = serviceDate
-    ? (() => {
-        const svc = new Date(serviceDate + "T12:00:00");
-        const add = (d: number) => { const dt = new Date(svc); dt.setDate(dt.getDate() + d); return formatDate(dt); };
-        return { order: formatDate(svc), delivery1: add(7), delivery2: add(14), delivery3: add(21), end: add(28) };
-      })()
-    : null;
+  // Auto-calculated dates based on today
+  const computedDates = (() => {
+    const svc = new Date(enteredDate + "T12:00:00");
+    const add = (d: number) => { const dt = new Date(svc); dt.setDate(dt.getDate() + d); return formatDate(dt); };
+    return { order: formatDate(svc), delivery1: add(7), delivery2: add(14), delivery3: add(21), end: add(28) };
+  })();
 
-  function addAddressToQueue() {
-    setAddError(null);
-    if (!currentAddress.address1.trim()) { setAddError("Address is required."); return; }
-    if (!currentAddress.zipCode.trim()) { setAddError("ZIP code is required."); return; }
-    setAddresses((prev) => [...prev, { ...currentAddress }]);
-    setCurrentAddress({ address1: "", address2: "", city: "", state: "FL", zipCode: "" });
-  }
-
-  function removeAddress(index: number) {
-    setAddresses((prev) => prev.filter((_, i) => i !== index));
-  }
-
-  const handleSelectAddress = useCallback((addr: { address1: string; city: string; state: string; zipCode: string }) => {
-    setCurrentAddress((a) => ({ ...a, ...addr }));
-  }, []);
+  // Valid rows = at least address1 + zipCode filled
+  const validRows = rows.filter((r) => r.address1.trim() && r.zipCode.trim());
 
   async function handleSave() {
     setError(null);
-    if (!clientId || !serviceDate || !selectedListId) {
-      setError("Select a client, service date, and mailing list.");
+    if (!clientId || !selectedListId) {
+      setError("Select a client and mailing list.");
       return;
     }
-    const allAddresses = [...addresses];
-    // If current address fields are filled, include it too
-    if (currentAddress.address1.trim() && currentAddress.zipCode.trim()) {
-      allAddresses.push({ ...currentAddress });
-    }
-    if (allAddresses.length === 0) {
-      setError("Add at least one address.");
+    if (validRows.length === 0) {
+      setError("Enter at least one address with a street and ZIP code.");
       return;
     }
 
@@ -252,14 +248,14 @@ export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalPr
 
     setSaving(true);
     try {
-      await Promise.all(
-        allAddresses.map((addr) =>
+      const results = await Promise.all(
+        validRows.map((addr) =>
           fetch("/api/triggers", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               clientId,
-              serviceDate,
+              serviceDate: enteredDate,
               address1: addr.address1,
               address2: addr.address2 || null,
               city: addr.city,
@@ -271,9 +267,25 @@ export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalPr
               postcardCountPerNeighbor: selectedList.postcardCountPerNeighbor,
               notes: notes || null,
             }),
-          }).then((r) => { if (!r.ok) throw new Error("Save failed"); })
+          }).then(async (r) => {
+            if (!r.ok) throw new Error("Save failed");
+            return r.json() as Promise<{ thanksio?: { success: boolean; error: string | null } }>;
+          })
         )
       );
+
+      // Check if any Thanks.io calls failed
+      const thanksioFailures = results.filter((r) => r.thanksio && !r.thanksio.success);
+      if (thanksioFailures.length > 0) {
+        const firstErr = thanksioFailures[0].thanksio?.error ?? "Unknown error";
+        // Addresses were saved to DB — just warn about Thanks.io
+        setError(`Addresses saved, but Thanks.io sync failed: ${firstErr}`);
+        setSaving(false);
+        // Still refresh the list
+        onSaved();
+        return;
+      }
+
       onSaved();
     } catch {
       setError("One or more addresses failed to save. Please try again.");
@@ -281,14 +293,12 @@ export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalPr
     }
   }
 
-  const totalAddresses = addresses.length + (currentAddress.address1.trim() && currentAddress.zipCode.trim() ? 1 : 0);
-
   return (
-    <Modal title="Add Service Addresses" onClose={onClose} wide>
+    <Modal title="Add Service Addresses" onClose={onClose} extraWide>
       {saving && (
         <div className="py-16 text-center text-gray-500">
           <div className="text-3xl mb-3 animate-pulse">⟳</div>
-          <div>Saving addresses...</div>
+          <div>Saving {validRows.length} address{validRows.length !== 1 ? "es" : ""} and syncing to Thanks.io...</div>
         </div>
       )}
 
@@ -298,8 +308,8 @@ export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalPr
             <div className="px-4 py-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>
           )}
 
-          {/* Client + Date */}
-          <div className="grid grid-cols-2 gap-4">
+          {/* Client + Mailing List on one row */}
+          <div className="grid grid-cols-2 gap-6">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Client <span className="text-red-500">*</span>
@@ -310,127 +320,117 @@ export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalPr
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Service Date <span className="text-red-500">*</span>
+                Mailing List <span className="text-red-500">*</span>
               </label>
-              <input type="date" className={inp} value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} />
+              {listConfigsLoading && <p className="text-sm text-gray-400 italic mt-2">Loading lists...</p>}
+              {!listConfigsLoading && listConfigs.length === 0 && (
+                <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  {clientSubAccountId
+                    ? "No mailing lists configured. Add them in Client Settings."
+                    : "No Thanks.io sub-account set. Configure it in Client Settings."}
+                </div>
+              )}
+              {!listConfigsLoading && listConfigs.length > 0 && (
+                <div className="flex gap-2 flex-wrap mt-1">
+                  {listConfigs.map((cfg) => (
+                    <button
+                      key={cfg.thanksioListId}
+                      type="button"
+                      onClick={() => setSelectedListId(cfg.thanksioListId)}
+                      className={`px-4 py-1.5 rounded-full text-sm border font-medium transition-colors ${
+                        selectedListId === cfg.thanksioListId
+                          ? "bg-blue-600 text-white border-blue-600"
+                          : "bg-white text-gray-600 border-gray-300 hover:border-gray-400"
+                      }`}
+                    >
+                      {cfg.thanksioListName}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Mailing List */}
+          {/* List config summary + computed dates side by side */}
+          <div className="grid grid-cols-2 gap-4">
+            {selectedListConfig ? (
+              <div className="bg-blue-50 border border-blue-100 rounded-lg px-4 py-3 text-sm text-blue-800 flex gap-5 items-center">
+                <span><strong>{selectedListConfig.neighborsCount}</strong> neighbors</span>
+                <span><strong>{selectedListConfig.postcardCountPerNeighbor}</strong> cards/neighbor</span>
+                <span><strong>{selectedListConfig.neighborsCount * selectedListConfig.postcardCountPerNeighbor}</strong> total postcards</span>
+                <span><strong>${(selectedListConfig.neighborsCount * selectedListConfig.postcardCountPerNeighbor * selectedListConfig.costPerCard).toFixed(2)}</strong>/address</span>
+              </div>
+            ) : <div />}
+            <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-sm text-gray-600">
+              <span className="font-medium text-gray-700 mr-3">Dates from today:</span>
+              <span className="mr-3">📬 PC1 <strong>{computedDates.delivery1}</strong></span>
+              <span className="mr-3">PC2 <strong>{computedDates.delivery2}</strong></span>
+              <span className="mr-3">PC3 <strong>{computedDates.delivery3}</strong></span>
+              <span>🎯 Ends <strong>{computedDates.end}</strong></span>
+            </div>
+          </div>
+
+          {/* Address rows */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Mailing List <span className="text-red-500">*</span>
-            </label>
-            {listConfigsLoading && <p className="text-sm text-gray-400 italic">Loading lists...</p>}
-            {!listConfigsLoading && listConfigs.length === 0 && (
-              <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                {clientSubAccountId
-                  ? "No mailing lists configured for this client. Add them in Client Settings."
-                  : "No Thanks.io sub-account set for this client. Configure it in Client Settings."}
-              </div>
-            )}
-            {!listConfigsLoading && listConfigs.length > 0 && (
-              <div className="flex gap-2 flex-wrap">
-                {listConfigs.map((cfg) => (
-                  <button
-                    key={cfg.thanksioListId}
-                    type="button"
-                    onClick={() => setSelectedListId(cfg.thanksioListId)}
-                    className={`px-4 py-1.5 rounded-full text-sm border font-medium transition-colors ${
-                      selectedListId === cfg.thanksioListId
-                        ? "bg-blue-600 text-white border-blue-600"
-                        : "bg-white text-gray-600 border-gray-300 hover:border-gray-400"
-                    }`}
-                  >
-                    {cfg.thanksioListName}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Selected list config summary */}
-          {selectedListConfig && (
-            <div className="bg-blue-50 border border-blue-100 rounded-lg px-4 py-3 text-sm text-blue-800 flex gap-6">
-              <span><strong>{selectedListConfig.neighborsCount}</strong> neighbors</span>
-              <span><strong>{selectedListConfig.postcardCountPerNeighbor}</strong> cards/neighbor</span>
-              <span><strong>{selectedListConfig.neighborsCount * selectedListConfig.postcardCountPerNeighbor}</strong> total postcards</span>
-              <span><strong>${(selectedListConfig.neighborsCount * selectedListConfig.postcardCountPerNeighbor * selectedListConfig.costPerCard).toFixed(2)}</strong>/address</span>
+            <div className="grid grid-cols-[2fr_1.2fr_0.5fr_0.7fr_2rem] gap-2 mb-1 px-1">
+              <span className="text-xs font-medium text-gray-500">Street Address <span className="text-red-500">*</span></span>
+              <span className="text-xs font-medium text-gray-500">City</span>
+              <span className="text-xs font-medium text-gray-500">State</span>
+              <span className="text-xs font-medium text-gray-500">ZIP <span className="text-red-500">*</span></span>
+              <span />
             </div>
-          )}
 
-          {/* Auto-calculated dates */}
-          {computedDates && (
-            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 text-sm">
-              <div className="font-medium text-gray-700 mb-2">Auto-calculated dates</div>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-gray-600">
-                <div>📅 Order date: <strong>{computedDates.order}</strong></div>
-                <div>📬 Postcard 1: <strong>{computedDates.delivery1}</strong></div>
-                <div>📬 Postcard 2: <strong>{computedDates.delivery2}</strong></div>
-                <div>📬 Postcard 3: <strong>{computedDates.delivery3}</strong></div>
-                <div>🎯 Meta campaign ends: <strong>{computedDates.end}</strong></div>
-              </div>
-            </div>
-          )}
-
-          {/* Address Queue */}
-          {addresses.length > 0 && (
             <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-700">Queued addresses ({addresses.length})</div>
-              {addresses.map((addr, i) => (
-                <div key={i} className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-4 py-2 text-sm">
-                  <span className="text-gray-700">
-                    {addr.address1}{addr.city ? `, ${addr.city}` : ""}{addr.state ? ` ${addr.state}` : ""} {addr.zipCode}
-                  </span>
-                  <button onClick={() => removeAddress(i)} className="text-red-400 hover:text-red-600 text-xs ml-4">Remove</button>
+              {rows.map((row, i) => (
+                <div key={i} className="grid grid-cols-[2fr_1.2fr_0.5fr_0.7fr_2rem] gap-2 items-center">
+                  <AddressAutocompleteInput
+                    value={row.address1}
+                    onChange={(v) => updateRow(i, "address1", v)}
+                    onSelect={handleSelectAddress(i)}
+                    className={inp}
+                  />
+                  <input
+                    type="text"
+                    className={inp}
+                    value={row.city}
+                    onChange={(e) => updateRow(i, "city", e.target.value)}
+                    placeholder="City"
+                  />
+                  <input
+                    type="text"
+                    maxLength={2}
+                    className={inp}
+                    value={row.state}
+                    onChange={(e) => updateRow(i, "state", e.target.value.toUpperCase())}
+                    placeholder="FL"
+                  />
+                  <input
+                    type="text"
+                    maxLength={5}
+                    className={inp}
+                    value={row.zipCode}
+                    onChange={(e) => updateRow(i, "zipCode", e.target.value)}
+                    placeholder="00000"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeRow(i)}
+                    className="text-gray-300 hover:text-red-400 transition-colors text-lg leading-none"
+                    title="Remove row"
+                  >
+                    ×
+                  </button>
                 </div>
               ))}
             </div>
-          )}
 
-          {/* Address Input */}
-          <div className="border border-gray-200 rounded-lg p-4 space-y-3 bg-white">
-            <div className="text-sm font-medium text-gray-700">
-              {addresses.length === 0 ? "Service Address" : "Add Another Address"}
-            </div>
-
-            {addError && (
-              <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1">{addError}</div>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Street Address <span className="text-red-500">*</span></label>
-              <AddressAutocompleteInput
-                value={currentAddress.address1}
-                onChange={(v) => setCA("address1", v)}
-                onSelect={handleSelectAddress}
-                className={inp}
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-1">
-                <label className="block text-xs font-medium text-gray-600 mb-1">City</label>
-                <input type="text" className={inp} value={currentAddress.city} onChange={(e) => setCA("city", e.target.value)} />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">State</label>
-                <input type="text" maxLength={2} className={inp} value={currentAddress.state} onChange={(e) => setCA("state", e.target.value.toUpperCase())} />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">ZIP <span className="text-red-500">*</span></label>
-                <input type="text" maxLength={5} className={inp} value={currentAddress.zipCode} onChange={(e) => setCA("zipCode", e.target.value)} />
-              </div>
-            </div>
-
-            {addresses.length > 0 && (
-              <button
-                type="button"
-                onClick={addAddressToQueue}
-                className="w-full py-2 text-sm border border-dashed border-blue-300 text-blue-600 rounded-lg hover:bg-blue-50"
-              >
-                + Add to Queue
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={addRow}
+              className="mt-3 w-full py-2 text-sm border border-dashed border-blue-300 text-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
+            >
+              + Add Another Address
+            </button>
           </div>
 
           {/* Notes */}
@@ -439,28 +439,17 @@ export function AddTriggerModal({ clients, onClose, onSaved }: AddTriggerModalPr
             <textarea rows={2} className={inp} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes (apply to all addresses)" />
           </div>
 
-          <div className="flex justify-between gap-3 pt-2 border-t border-gray-100">
+          <div className="flex justify-between items-center pt-2 border-t border-gray-100">
             <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-200 rounded-lg">
               Cancel
             </button>
-            <div className="flex gap-3 items-center">
-              {addresses.length > 0 && (
-                <button
-                  type="button"
-                  onClick={addAddressToQueue}
-                  className="px-4 py-2 text-sm border border-blue-300 text-blue-600 rounded-lg hover:bg-blue-50"
-                >
-                  + Add to Queue
-                </button>
-              )}
-              <button
-                onClick={handleSave}
-                disabled={totalAddresses === 0 || !selectedListId || !serviceDate}
-                className="px-5 py-2 text-sm bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 disabled:opacity-40 transition-colors"
-              >
-                ✓ Save {totalAddresses > 0 ? `${totalAddresses} ` : ""}Address{totalAddresses !== 1 ? "es" : ""}
-              </button>
-            </div>
+            <button
+              onClick={handleSave}
+              disabled={validRows.length === 0 || !selectedListId}
+              className="px-5 py-2 text-sm bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 disabled:opacity-40 transition-colors"
+            >
+              ✓ Save {validRows.length > 0 ? `${validRows.length} ` : ""}Address{validRows.length !== 1 ? "es" : ""}
+            </button>
           </div>
         </div>
       )}
