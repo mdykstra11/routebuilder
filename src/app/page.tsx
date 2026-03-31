@@ -2,7 +2,7 @@ import { getDashboardData } from "@/lib/business-logic";
 import { StatCard } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusBadge, WarningBadge } from "@/components/ui/badge";
-import { formatDate, formatShortDate, formatCurrency, formatMonth, daysRemaining } from "@/lib/utils";
+import { formatDate, formatShortDate, formatMonth, daysRemaining } from "@/lib/utils";
 import { BudgetReminderBanner } from "@/components/budget-reminder-banner";
 import Link from "next/link";
 
@@ -32,7 +32,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <StatCard
           label="Active Campaigns"
           value={data.activeCampaigns}
@@ -49,32 +49,6 @@ export default async function DashboardPage() {
           value={data.postcardsThisMonth.toLocaleString()}
           sub="this month"
           icon="📬"
-        />
-        <StatCard
-          label="Projected Meta Spend"
-          value={formatCurrency(data.projectedMetaSpendThisMonth)}
-          sub="this month"
-          icon="📱"
-          highlight={
-            data.clientForecasts.some((f) => f.metaWarning === "red")
-              ? "red"
-              : data.clientForecasts.some((f) => f.metaWarning === "yellow")
-              ? "yellow"
-              : undefined
-          }
-        />
-        <StatCard
-          label="Projected Total Spend"
-          value={formatCurrency(data.projectedTotalSpendThisMonth)}
-          sub="postcards + Meta"
-          icon="💰"
-          highlight={
-            data.clientForecasts.some((f) => f.totalWarning === "red")
-              ? "red"
-              : data.clientForecasts.some((f) => f.totalWarning === "yellow")
-              ? "yellow"
-              : undefined
-          }
         />
       </div>
 
@@ -95,11 +69,18 @@ export default async function DashboardPage() {
                     budget={cf.postcardBudget}
                     label="Postcards"
                   />
-                  <ProgressBar
-                    projected={cf.projectedMetaCost}
-                    budget={cf.metaBudget}
-                    label="Meta Ads"
-                  />
+                  <div>
+                    <div className="flex justify-between items-baseline mb-2">
+                      <span className="text-sm font-medium text-gray-700">Meta Ads</span>
+                      {cf.metaBudget ? (
+                        <span className="text-sm font-semibold text-gray-900">${Math.round(cf.metaBudget).toLocaleString()}/mo</span>
+                      ) : (
+                        <span className="text-gray-400 text-xs">No budget set</span>
+                      )}
+                    </div>
+                    <div className="h-2 bg-gray-100 rounded-full" />
+                    <div className="text-xs text-gray-400 mt-1">Fixed monthly commitment</div>
+                  </div>
                   <ProgressBar
                     projected={cf.projectedTotal}
                     budget={cf.totalBudget}

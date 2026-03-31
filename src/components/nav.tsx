@@ -7,9 +7,10 @@ const links = [
   { href: "/", label: "Dashboard", icon: "◉" },
   { href: "/actions", label: "Actions", icon: "✅" },
   { href: "/campaigns", label: "Campaigns", icon: "📍" },
-  { href: "/clients", label: "Client Settings", icon: "⚙" },
+  { href: "/clients", label: "Clients", icon: "👥" },
   { href: "/budgets", label: "Budgets", icon: "💵" },
   { href: "/reports", label: "Reports", icon: "📊" },
+  { href: "/reports/cards-sent", label: "Cards Sent", icon: "✉️" },
 ];
 
 const adminLinks = [

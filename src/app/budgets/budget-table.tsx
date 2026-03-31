@@ -23,8 +23,6 @@ interface RowState {
   defaultDailyAdBudget: string;
   postcardUnitCost: string;
   monthlyPostcardBudget: string;
-  monthlyMetaBudget: string;
-  totalMonthlyBudget: string;
   saving: boolean;
   saved: boolean;
   dirty: boolean;
@@ -33,6 +31,9 @@ interface RowState {
 function toStr(v: number | null): string {
   return v != null ? String(v) : "";
 }
+
+const today = new Date();
+const daysInCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
 
 export function BudgetTable({ clients }: { clients: ClientRow[] }) {
   const router = useRouter();
@@ -44,8 +45,6 @@ export function BudgetTable({ clients }: { clients: ClientRow[] }) {
         defaultDailyAdBudget: toStr(c.defaultDailyAdBudget),
         postcardUnitCost: toStr(c.postcardUnitCost),
         monthlyPostcardBudget: toStr(c.monthlyPostcardBudget),
-        monthlyMetaBudget: toStr(c.monthlyMetaBudget),
-        totalMonthlyBudget: toStr(c.totalMonthlyBudget),
         saving: false,
         saved: false,
         dirty: false,
@@ -72,8 +71,12 @@ export function BudgetTable({ clients }: { clients: ClientRow[] }) {
         defaultDailyAdBudget: Number(row.defaultDailyAdBudget) || 0,
         postcardUnitCost: Number(row.postcardUnitCost) || 0,
         monthlyPostcardBudget: row.monthlyPostcardBudget ? Number(row.monthlyPostcardBudget) : null,
-        monthlyMetaBudget: row.monthlyMetaBudget ? Number(row.monthlyMetaBudget) : null,
-        totalMonthlyBudget: row.totalMonthlyBudget ? Number(row.totalMonthlyBudget) : null,
+        monthlyMetaBudget: row.defaultDailyAdBudget
+          ? Math.round(Number(row.defaultDailyAdBudget) * daysInCurrentMonth)
+          : null,
+        totalMonthlyBudget: (row.monthlyPostcardBudget || row.defaultDailyAdBudget)
+          ? (Number(row.monthlyPostcardBudget) || 0) + Math.round((Number(row.defaultDailyAdBudget) || 0) * daysInCurrentMonth)
+          : null,
       }),
     });
 
@@ -116,8 +119,8 @@ export function BudgetTable({ clients }: { clients: ClientRow[] }) {
               <th className="th">Daily Ad Budget</th>
               <th className="th">Postcard Unit Cost</th>
               <th className="th">Postcard Budget/mo</th>
-              <th className="th">Meta Budget/mo</th>
-              <th className="th">Total Budget/mo</th>
+              <th className="th">Meta Budget/mo <span className="text-gray-400 font-normal text-xs">(auto)</span></th>
+              <th className="th">Total Budget/mo <span className="text-gray-400 font-normal text-xs">(auto)</span></th>
               <th className="th"></th>
             </tr>
           </thead>
@@ -198,31 +201,23 @@ export function BudgetTable({ clients }: { clients: ClientRow[] }) {
                       />
                     </div>
                   </td>
-                  <td className="table-cell">
-                    <div className="flex items-center gap-1">
-                      <span className="text-gray-400 text-sm">$</span>
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="—"
-                        className={numInput}
-                        value={row.monthlyMetaBudget}
-                        onChange={(e) => setField(client.id, "monthlyMetaBudget", e.target.value)}
-                      />
-                    </div>
+                  <td className="table-cell text-right">
+                    {row.defaultDailyAdBudget ? (
+                      <span className="text-sm font-medium text-gray-800">
+                        ${Math.round((Number(row.defaultDailyAdBudget) || 0) * daysInCurrentMonth).toLocaleString()}
+                      </span>
+                    ) : (
+                      <span className="text-gray-400 text-sm">—</span>
+                    )}
                   </td>
-                  <td className="table-cell">
-                    <div className="flex items-center gap-1">
-                      <span className="text-gray-400 text-sm">$</span>
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="—"
-                        className={numInput}
-                        value={row.totalMonthlyBudget}
-                        onChange={(e) => setField(client.id, "totalMonthlyBudget", e.target.value)}
-                      />
-                    </div>
+                  <td className="table-cell text-right">
+                    {(row.monthlyPostcardBudget || row.defaultDailyAdBudget) ? (
+                      <span className="text-sm font-medium text-gray-800">
+                        ${((Number(row.monthlyPostcardBudget) || 0) + Math.round((Number(row.defaultDailyAdBudget) || 0) * daysInCurrentMonth)).toLocaleString()}
+                      </span>
+                    ) : (
+                      <span className="text-gray-400 text-sm">—</span>
+                    )}
                   </td>
 
                   {/* Save row button */}

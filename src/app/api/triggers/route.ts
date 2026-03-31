@@ -96,6 +96,7 @@ export async function POST(req: Request) {
     {
       clientId: body.clientId,
       serviceDate,
+      zipCode: body.zipCode,
       city: body.city,
       state: body.state,
       campaignType: body.campaignType ?? null,
@@ -112,6 +113,7 @@ export async function POST(req: Request) {
     triggerId: trigger.id,
     clientId: body.clientId,
     address1: body.address1,
+    zipCode: body.zipCode,
     city: body.city,
     state: body.state,
     campaignType: body.campaignType ?? null,

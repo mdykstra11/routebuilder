@@ -155,9 +155,9 @@ export async function calculateMonthlyClientForecast(
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     select: {
+      defaultDailyAdBudget: true,
       postcardUnitCost: true,
       monthlyPostcardBudget: true,
-      monthlyMetaBudget: true,
       totalMonthlyBudget: true,
     },
   });
@@ -193,20 +193,9 @@ export async function calculateMonthlyClientForecast(
     0
   );
 
-  // Meta cost: all active/scheduled campaigns that overlap this month
-  const campaigns = await prisma.zipCampaign.findMany({
-    where: {
-      clientId,
-      status: { in: ["scheduled", "active", "paused"] },
-      startDate: { lte: monthEnd },
-      scheduledEndDate: { gte: monthStart },
-    },
-    select: { startDate: true, scheduledEndDate: true, dailyAdBudget: true },
-  });
-  const projectedMetaCost = campaigns.reduce(
-    (sum, c) => sum + calculateProjectedMetaCostForMonth(c, month),
-    0
-  );
+  // Meta cost: daily ad budget × days in this month
+  const daysInMonth = monthEnd.getDate();
+  const projectedMetaCost = Math.round((client.defaultDailyAdBudget ?? 0) * daysInMonth);
 
   const projectedTotal = projectedPostcardCost + projectedMetaCost;
 
@@ -215,10 +204,10 @@ export async function calculateMonthlyClientForecast(
     projectedMetaCost,
     projectedTotal,
     postcardBudget: client.monthlyPostcardBudget,
-    metaBudget: client.monthlyMetaBudget,
+    metaBudget: projectedMetaCost, // same computed value — shown as the flat commitment
     totalBudget: client.totalMonthlyBudget,
     postcardWarning: calculateBudgetWarning(projectedPostcardCost, client.monthlyPostcardBudget),
-    metaWarning: calculateBudgetWarning(projectedMetaCost, client.monthlyMetaBudget),
+    metaWarning: "none",
     totalWarning: calculateBudgetWarning(projectedTotal, client.totalMonthlyBudget),
   };
 }
@@ -340,6 +329,7 @@ export async function createCampaignForTrigger(
   triggerData: {
     clientId: string;
     serviceDate: Date;
+    zipCode: string;
     city: string;
     state: string;
     campaignType: string | null;
@@ -355,19 +345,21 @@ export async function createCampaignForTrigger(
     select: { defaultDailyAdBudget: true, name: true },
   });
   const dailyAdBudget = client?.defaultDailyAdBudget ?? 10;
-  const typeLabel = triggerData.thanksioListName ?? triggerData.campaignType ?? "Campaign";
-  const campaignName = `${client?.name ?? "Client"} - ${triggerData.address1}, ${triggerData.city} - ${typeLabel}`;
+  const clientName = client?.name ?? "Client";
+  const metaCampaignName = `${clientName} - Neighborhood Blast`;
+  const metaAdSetName = triggerData.thanksioListName ?? triggerData.campaignType ?? "Ad Set";
 
   const newCampaign = await prisma.zipCampaign.create({
     data: {
       clientId: triggerData.clientId,
+      zipCode: triggerData.zipCode,
       city: triggerData.city,
       state: triggerData.state,
       campaignType: triggerData.campaignType ?? null,
       thanksioListId: triggerData.thanksioListId ?? null,
       thanksioListName: triggerData.thanksioListName ?? null,
-      metaCampaignName: campaignName,
-      metaAdSetName: `${campaignName} - AdSet`,
+      metaCampaignName,
+      metaAdSetName,
       startDate: triggerData.postcard1DeliveryDate, // Day 7
       scheduledEndDate: candidateEndDate,           // Day 28
       dailyAdBudget,
@@ -414,12 +406,14 @@ function campaignTypeLabel(type: string): string {
 
 /**
  * Generate action items after a new service trigger is saved.
- * Always creates a create_meta_campaign action.
+ * Creates an "Add ZIP XXXXX to Meta campaign" action only if the ZIP
+ * is not already active in another campaign for this client.
  */
 export async function generateActionsForNewTrigger(params: {
   triggerId: string;
   clientId: string;
   address1: string;
+  zipCode: string;
   city: string;
   state: string;
   campaignType: string | null;
@@ -427,37 +421,48 @@ export async function generateActionsForNewTrigger(params: {
   postcardOrderDate: Date;
   campaignId: string;
 }): Promise<void> {
-  const { clientId, address1, city, state, campaignType, thanksioListName,
-          postcardOrderDate, campaignId } = params;
+  const { clientId, zipCode, city, state, campaignId } = params;
 
   const campaign = await prisma.zipCampaign.findUnique({
     where: { id: campaignId },
-    select: { startDate: true, scheduledEndDate: true },
+    select: { startDate: true },
   });
   if (!campaign) return;
 
-  const typeLabel = thanksioListName ?? campaignTypeLabel(campaignType ?? "");
-  const actions: Prisma.ActionItemCreateManyInput[] = [
-    {
+  // Check if this ZIP is already active in another campaign for this client
+  const otherActiveZipCount = await prisma.zipCampaign.count({
+    where: {
       clientId,
-      entityType: "campaign",
-      entityId: campaignId,
-      actionType: "create_meta_campaign",
-      title: "Create Meta Campaign",
-      description: `Create a new Meta campaign for ${address1}, ${city}, ${state} (${typeLabel}). Campaign starts ${format(new Date(campaign.startDate), "MMM d, yyyy")}.`,
-      dueDate: new Date(campaign.startDate),
+      zipCode,
+      status: { in: ["active", "scheduled"] },
+      id: { not: campaignId },
     },
-  ];
+  });
 
-  await prisma.actionItem.createMany({ data: actions });
+  if (otherActiveZipCount === 0) {
+    // ZIP is not yet targeted — log the action to add it
+    const listLabel = params.thanksioListName ?? params.campaignType ?? "";
+    await prisma.actionItem.create({
+      data: {
+        clientId,
+        entityType: "campaign",
+        entityId: campaignId,
+        actionType: "add_zip_to_meta",
+        title: `Add ${zipCode} to Meta Set${listLabel ? ` - ${listLabel}` : ""}`,
+        description: `${zipCode} (${city}, ${state}) is not currently targeted in any other active campaign. Add it to the Meta Ad Set.`,
+        dueDate: new Date(campaign.startDate),
+      },
+    });
+  }
 }
 
 /**
- * Create stop_meta_campaign actions for campaigns that just completed.
- * Skips any that already have a pending stop action.
+ * Create "Remove ZIP XXXXX from Meta campaign" actions for campaigns that just completed,
+ * but only if the ZIP is no longer active in any other campaign for that client.
+ * Skips any that already have a pending remove action.
  */
 async function generateStopActionsForCompletedCampaigns(
-  campaigns: { id: string; clientId: string; city: string; state: string; campaignType: string | null; thanksioListName: string | null; scheduledEndDate: Date }[]
+  campaigns: { id: string; clientId: string; zipCode: string | null; city: string; state: string; campaignType: string | null; thanksioListName: string | null; scheduledEndDate: Date }[]
 ): Promise<void> {
   if (campaigns.length === 0) return;
 
@@ -465,27 +470,40 @@ async function generateStopActionsForCompletedCampaigns(
     where: {
       entityType: "campaign",
       entityId: { in: campaigns.map((c) => c.id) },
-      actionType: "stop_meta_campaign",
+      actionType: "remove_zip_from_meta",
       status: "pending",
     },
     select: { entityId: true },
   });
   const alreadyHasAction = new Set(existing.map((e) => e.entityId));
 
-  const actions = campaigns
-    .filter((c) => !alreadyHasAction.has(c.id))
-    .map((c) => {
-      const typeLabel = c.thanksioListName ?? campaignTypeLabel(c.campaignType ?? "");
-      return {
+  const actions: Prisma.ActionItemCreateManyInput[] = [];
+
+  for (const c of campaigns) {
+    if (alreadyHasAction.has(c.id)) continue;
+
+    // Check if ZIP is still active in another campaign for this client
+    const otherActiveZipCount = await prisma.zipCampaign.count({
+      where: {
+        clientId: c.clientId,
+        zipCode: c.zipCode ?? undefined,
+        status: { in: ["active", "scheduled"] },
+      },
+    });
+
+    if (otherActiveZipCount === 0) {
+      const listLabel = c.thanksioListName ?? c.campaignType ?? "";
+      actions.push({
         clientId: c.clientId,
         entityType: "campaign",
         entityId: c.id,
-        actionType: "stop_meta_campaign",
-        title: "Stop Meta Campaign",
-        description: `Meta campaign for ${c.city}, ${c.state} (${typeLabel}) has ended. Pause or stop it in Meta Ads Manager.`,
+        actionType: "remove_zip_from_meta",
+        title: `Remove ${c.zipCode ?? c.city} from Meta Set${listLabel ? ` - ${listLabel}` : ""}`,
+        description: `${c.zipCode ?? c.city} (${c.city}, ${c.state}) is no longer in use by any active campaign. Remove it from the Meta Ad Set.`,
         dueDate: new Date(c.scheduledEndDate),
-      };
-    });
+      });
+    }
+  }
 
   if (actions.length > 0) {
     await prisma.actionItem.createMany({ data: actions });
@@ -521,6 +539,7 @@ export async function refreshCampaignStatuses(): Promise<void> {
     select: {
       id: true,
       clientId: true,
+      zipCode: true,
       city: true,
       state: true,
       campaignType: true,
@@ -619,7 +638,7 @@ export async function getDashboardData() {
     }),
   ]);
 
-  // Compute per-client monthly forecasts
+  // Compute per-client monthly forecasts (used for budget progress bars)
   const clientForecasts = await Promise.all(
     clients.map(async (c) => {
       const f = await calculateMonthlyClientForecast(c.id, currentMonth);
@@ -627,15 +646,10 @@ export async function getDashboardData() {
     })
   );
 
-  const totalProjectedMeta = clientForecasts.reduce((s, f) => s + f.projectedMetaCost, 0);
-  const totalProjectedPostcard = clientForecasts.reduce((s, f) => s + f.projectedPostcardCost, 0);
-
   return {
     activeCampaigns,
     triggersThisMonth,
     postcardsThisMonth: postcardsThisMonth._sum.totalPostcards ?? 0,
-    projectedMetaSpendThisMonth: totalProjectedMeta,
-    projectedTotalSpendThisMonth: totalProjectedMeta + totalProjectedPostcard,
     clientForecasts,
     upcomingDrops,
     campaignsEndingSoon,

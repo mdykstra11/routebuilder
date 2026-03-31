@@ -1,17 +1,14 @@
 import { prisma } from "@/lib/prisma";
-import { refreshCampaignStatuses, calculateProjectedMetaCostForMonth } from "@/lib/business-logic";
-import { formatDate, formatCurrency, campaignTypeLabel, daysRemaining } from "@/lib/utils";
+import { refreshCampaignStatuses } from "@/lib/business-logic";
+import { formatDate, campaignTypeLabel, daysRemaining } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/badge";
 import Link from "next/link";
-import { format } from "date-fns";
 import { AddServiceAddressButton } from "@/components/campaigns/add-service-address-button";
 
 export const dynamic = "force-dynamic";
 
 export default async function CampaignsPage() {
   await refreshCampaignStatuses();
-
-  const currentMonth = format(new Date(), "yyyy-MM");
 
   const campaigns = await prisma.zipCampaign.findMany({
     include: {
@@ -31,18 +28,13 @@ export default async function CampaignsPage() {
     ],
   });
 
-  // Add projected spend for current month
-  const campaignsWithSpend = campaigns.map((c) => ({
+  const campaignsWithTrigger = campaigns.map((c) => ({
     ...c,
-    projectedThisMonth: calculateProjectedMetaCostForMonth(
-      { startDate: c.startDate, scheduledEndDate: c.scheduledEndDate, dailyAdBudget: c.dailyAdBudget },
-      currentMonth
-    ),
     trigger: c.zipCampaignTriggers[0]?.serviceTrigger ?? null,
   }));
 
-  const active = campaignsWithSpend.filter((c) => c.status === "active" || c.status === "scheduled");
-  const completed = campaignsWithSpend.filter((c) => c.status === "completed" || c.status === "paused");
+  const active = campaignsWithTrigger.filter((c) => c.status === "active" || c.status === "scheduled");
+  const completed = campaignsWithTrigger.filter((c) => c.status === "completed" || c.status === "paused");
 
   return (
     <div className="space-y-6">
@@ -57,11 +49,11 @@ export default async function CampaignsPage() {
       </div>
 
       {/* Active campaigns */}
-      <CampaignsTable title="Active & Scheduled" campaigns={active} currentMonth={currentMonth} />
+      <CampaignsTable title="Active & Scheduled" campaigns={active} />
 
       {/* Completed/paused */}
       {completed.length > 0 && (
-        <CampaignsTable title="Completed & Paused" campaigns={completed} currentMonth={currentMonth} muted />
+        <CampaignsTable title="Completed & Paused" campaigns={completed} muted />
       )}
     </div>
   );
@@ -81,11 +73,11 @@ type CampaignRow = {
   city: string;
   state: string;
   campaignType: string | null;
+  thanksioListName: string | null;
   status: string;
   startDate: Date;
   scheduledEndDate: Date;
   dailyAdBudget: number;
-  projectedThisMonth: number;
   trigger: TriggerInfo;
   client: { id: string; name: string };
 };
@@ -93,12 +85,10 @@ type CampaignRow = {
 function CampaignsTable({
   title,
   campaigns,
-  currentMonth,
   muted,
 }: {
   title: string;
   campaigns: CampaignRow[];
-  currentMonth: string;
   muted?: boolean;
 }) {
   if (campaigns.length === 0) return null;
@@ -115,13 +105,12 @@ function CampaignsTable({
             <tr>
               <th className="th">Client</th>
               <th className="th">Address</th>
-              <th className="th">Type</th>
+              <th className="th">List</th>
               <th className="th">Start</th>
               <th className="th">End</th>
               <th className="th">Days Left</th>
               <th className="th">Daily Budget</th>
               <th className="th">Postcards</th>
-              <th className="th">Proj. This Month</th>
               <th className="th">Status</th>
               <th className="th"></th>
             </tr>
@@ -151,7 +140,7 @@ function CampaignsTable({
                   </td>
                   <td className="table-cell">
                     <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full font-medium">
-                      {campaignTypeLabel(c.campaignType ?? "")}
+                      {c.thanksioListName ?? campaignTypeLabel(c.campaignType ?? "")}
                     </span>
                   </td>
                   <td className="table-cell text-sm text-gray-600">{formatDate(c.startDate)}</td>
@@ -162,9 +151,6 @@ function CampaignsTable({
                   <td className="table-cell text-gray-700">${c.dailyAdBudget}/day</td>
                   <td className="table-cell text-center text-gray-700">
                     {c.trigger ? c.trigger.totalPostcards.toLocaleString() : "—"}
-                  </td>
-                  <td className="table-cell text-gray-700">
-                    {c.projectedThisMonth > 0 ? formatCurrency(c.projectedThisMonth) : "—"}
                   </td>
                   <td className="table-cell">
                     <StatusBadge status={c.status} />

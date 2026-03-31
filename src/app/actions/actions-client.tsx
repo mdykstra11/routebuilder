@@ -19,19 +19,13 @@ type ActionItem = {
 };
 
 const ACTION_ICONS: Record<string, string> = {
-  create_meta_campaign: "🚀",
-  start_meta_campaign: "▶️",
-  stop_meta_campaign: "⏹️",
-  update_meta_end_date: "📅",
-  meta_already_running: "ℹ️",
+  add_zip_to_meta: "➕",
+  remove_zip_from_meta: "➖",
 };
 
 const ACTION_COLORS: Record<string, string> = {
-  create_meta_campaign: "bg-green-50 border-green-200",
-  start_meta_campaign: "bg-green-50 border-green-200",
-  stop_meta_campaign: "bg-red-50 border-red-200",
-  update_meta_end_date: "bg-yellow-50 border-yellow-200",
-  meta_already_running: "bg-gray-50 border-gray-200",
+  add_zip_to_meta: "bg-green-50 border-green-200",
+  remove_zip_from_meta: "bg-red-50 border-red-200",
 };
 
 function formatDueDate(d: Date | string | null): string {

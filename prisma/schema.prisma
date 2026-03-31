@@ -95,6 +95,7 @@ model ServiceTrigger {
 model ZipCampaign {
   id               String    @id @default(cuid())
   clientId         String
+  zipCode          String?
   city             String
   state            String
   campaignType     String?   // kept for legacy data; new entries use thanksioListId

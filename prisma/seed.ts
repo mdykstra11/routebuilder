@@ -53,8 +53,8 @@ async function createCampaign(opts: {
   const startDate = dates.postcard1DeliveryDate;
   const endDate = addDays(opts.serviceDate, 28);
   const status = campaignStatus(startDate, endDate);
-  const typeLabel = opts.campaignType.charAt(0).toUpperCase() + opts.campaignType.slice(1);
-  const campaignName = `${opts.clientName} - ${opts.address1}, ${opts.city} - ${typeLabel}`;
+  const campaignName = `${opts.clientName} - Neighborhood Blast`;
+  const adSetName = opts.campaignType.charAt(0).toUpperCase() + opts.campaignType.slice(1);
 
   const trigger = await prisma.serviceTrigger.create({
     data: {
@@ -81,7 +81,7 @@ async function createCampaign(opts: {
       state: opts.state,
       campaignType: opts.campaignType,
       metaCampaignName: campaignName,
-      metaAdSetName: `${campaignName} - AdSet`,
+      metaAdSetName: adSetName,
       startDate,
       scheduledEndDate: endDate,
       dailyAdBudget: opts.dailyAdBudget,
@@ -167,7 +167,7 @@ async function main() {
   const { campaign: campC } = await createCampaign({ ...gp, serviceDate: d("2026-03-01"), address1: "5105 Ehrlich Rd",        city: "Tampa", state: "FL", zipCode: "33618", campaignType: "pest"     });
   const { campaign: campD } = await createCampaign({ ...gp, serviceDate: d("2026-02-15"), address1: "3201 W Busch Blvd",      city: "Tampa", state: "FL", zipCode: "33605", campaignType: "pest"     });
   const { campaign: campE } = await createCampaign({ ...gp, serviceDate: d("2026-03-03"), address1: "3408 N 15th St",         city: "Tampa", state: "FL", zipCode: "33605", campaignType: "pest"     });
-  const { campaign: campF } = await createCampaign({ ...gp, serviceDate: d("2026-03-05"), address1: "7822 N Dale Mabry Hwy",  city: "Tampa", state: "FL", zipCode: "33614", campaignType: "termite"  });
+  const { campaign: campF } = await createCampaign({ ...gp, serviceDate: d("2026-03-05"), address1: "7822 N Dale Mabry Hwy",  city: "Wesley Chapel", state: "FL", zipCode: "33544", campaignType: "termite"  });
 
   console.log("✓ Green Pest Pro campaigns created");
 
@@ -179,29 +179,28 @@ async function main() {
   const { campaign: campH } = await createCampaign({ ...bo, serviceDate: d("2026-03-02"), address1: "5308 Gunn Hwy",          city: "Tampa", state: "FL", zipCode: "33618", campaignType: "pest"     });
   const { campaign: campI } = await createCampaign({ ...bo, serviceDate: d("2026-02-25"), address1: "8820 N Armenia Ave",     city: "Tampa", state: "FL", zipCode: "33612", campaignType: "rodent"   });
   const { campaign: campJ } = await createCampaign({ ...bo, serviceDate: d("2026-03-08"), address1: "9010 N 15th St",         city: "Tampa", state: "FL", zipCode: "33612", campaignType: "rodent"   });
-  const { campaign: campK } = await createCampaign({ ...bo, serviceDate: d("2026-03-05"), address1: "1200 E Kennedy Blvd",    city: "Tampa", state: "FL", zipCode: "33601", campaignType: "mosquito" });
+  const { campaign: campK } = await createCampaign({ ...bo, serviceDate: d("2026-03-05"), address1: "1200 E Kennedy Blvd",    city: "Brandon", state: "FL", zipCode: "33511", campaignType: "mosquito" });
 
   console.log("✓ BugOff Solutions campaigns created");
 
   // ─── Action Items ─────────────────────────────────────────────────────────
+  //
+  // Logic: "Add [city] to Meta Ad Set" fires only on the FIRST campaign for that
+  // client+city. "Remove [city] from Meta Ad Set" fires when a city's LAST campaign
+  // ends. Tampa is ongoing for both clients — no remove needed. Wesley Chapel
+  // and Brandon are new cities with pending adds.
 
   await prisma.actionItem.createMany({
     data: [
-      // Green Pest Pro — past/active (done)
-      { clientId: greenPest.id, entityType: "campaign", entityId: campA.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 4812 Ehrlich Rd, Tampa, FL (Pest). Starts ${format(campA.startDate, "MMM d, yyyy")}.`,        dueDate: campA.startDate,  status: "done",    completedAt: campA.startDate  },
-      { clientId: greenPest.id, entityType: "campaign", entityId: campB.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 4920 Northdale Blvd, Tampa, FL (Pest). Starts ${format(campB.startDate, "MMM d, yyyy")}.`,   dueDate: campB.startDate,  status: "done",    completedAt: campB.startDate  },
-      { clientId: greenPest.id, entityType: "campaign", entityId: campD.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 3201 W Busch Blvd, Tampa, FL (Pest). Starts ${format(campD.startDate, "MMM d, yyyy")}.`,    dueDate: campD.startDate,  status: "done",    completedAt: campD.startDate  },
-      // Green Pest Pro — upcoming (pending)
-      { clientId: greenPest.id, entityType: "campaign", entityId: campC.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 5105 Ehrlich Rd, Tampa, FL (Pest). Starts ${format(campC.startDate, "MMM d, yyyy")}.`,       dueDate: campC.startDate,  status: "pending" },
-      { clientId: greenPest.id, entityType: "campaign", entityId: campE.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 3408 N 15th St, Tampa, FL (Pest). Starts ${format(campE.startDate, "MMM d, yyyy")}.`,        dueDate: campE.startDate,  status: "pending" },
-      { clientId: greenPest.id, entityType: "campaign", entityId: campF.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 7822 N Dale Mabry Hwy, Tampa, FL (Termite). Starts ${format(campF.startDate, "MMM d, yyyy")}.`, dueDate: campF.startDate, status: "pending" },
-      // BugOff Solutions — past/active (done)
-      { clientId: bugOff.id,    entityType: "campaign", entityId: campG.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 5201 Gunn Hwy, Tampa, FL (Pest). Starts ${format(campG.startDate, "MMM d, yyyy")}.`,          dueDate: campG.startDate,  status: "done",    completedAt: campG.startDate  },
-      { clientId: bugOff.id,    entityType: "campaign", entityId: campI.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 8820 N Armenia Ave, Tampa, FL (Rodent). Starts ${format(campI.startDate, "MMM d, yyyy")}.`,  dueDate: campI.startDate,  status: "done",    completedAt: campI.startDate  },
-      // BugOff Solutions — upcoming (pending)
-      { clientId: bugOff.id,    entityType: "campaign", entityId: campH.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 5308 Gunn Hwy, Tampa, FL (Pest). Starts ${format(campH.startDate, "MMM d, yyyy")}.`,         dueDate: campH.startDate,  status: "pending" },
-      { clientId: bugOff.id,    entityType: "campaign", entityId: campJ.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 9010 N 15th St, Tampa, FL (Rodent). Starts ${format(campJ.startDate, "MMM d, yyyy")}.`,      dueDate: campJ.startDate,  status: "pending" },
-      { clientId: bugOff.id,    entityType: "campaign", entityId: campK.id, actionType: "create_meta_campaign", title: "Create Meta Campaign", description: `Create Meta campaign for 1200 E Kennedy Blvd, Tampa, FL (Mosquito). Starts ${format(campK.startDate, "MMM d, yyyy")}.`, dueDate: campK.startDate, status: "pending" },
+      // Green Pest Pro — Tampa first added (campA, now done)
+      { clientId: greenPest.id, entityType: "campaign", entityId: campA.id, actionType: "add_city_to_meta",    title: "Add Tampa to Meta Ad Set",         description: "Tampa, FL is not currently targeted in any other active campaign. Add it to the Meta Ad Set.",         dueDate: campA.startDate, status: "done", completedAt: campA.startDate },
+      // Green Pest Pro — Wesley Chapel is a new city (campF, pending)
+      { clientId: greenPest.id, entityType: "campaign", entityId: campF.id, actionType: "add_city_to_meta",    title: "Add Wesley Chapel to Meta Ad Set", description: "Wesley Chapel, FL is not currently targeted in any other active campaign. Add it to the Meta Ad Set.", dueDate: campF.startDate, status: "pending" },
+
+      // BugOff Solutions — Tampa first added (campG, now done)
+      { clientId: bugOff.id,    entityType: "campaign", entityId: campG.id, actionType: "add_city_to_meta",    title: "Add Tampa to Meta Ad Set",         description: "Tampa, FL is not currently targeted in any other active campaign. Add it to the Meta Ad Set.",         dueDate: campG.startDate, status: "done", completedAt: campG.startDate },
+      // BugOff Solutions — Brandon is a new city (campK, pending)
+      { clientId: bugOff.id,    entityType: "campaign", entityId: campK.id, actionType: "add_city_to_meta",    title: "Add Brandon to Meta Ad Set",       description: "Brandon, FL is not currently targeted in any other active campaign. Add it to the Meta Ad Set.",       dueDate: campK.startDate, status: "pending" },
     ],
   });
 
@@ -226,6 +225,7 @@ async function main() {
   console.log("\n✅ Seed complete!");
   console.log("   Clients: 2 (Green Pest Pro, BugOff Solutions)");
   console.log("   Campaigns: 11 (each with 1 service address)");
+  console.log("   Actions: 2 done (Tampa added), 2 pending (Wesley Chapel, Brandon)");
 }
 
 main()

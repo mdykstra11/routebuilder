@@ -1,10 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { calculateProjectedMetaCostForMonth } from "@/lib/business-logic";
-import { formatDate, formatCurrency, formatCurrencyExact, formatMonth, campaignTypeLabel, daysRemaining } from "@/lib/utils";
+import { formatDate, formatCurrencyExact, campaignTypeLabel, daysRemaining } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/badge";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { format, addMonths, startOfMonth } from "date-fns";
 
 export const dynamic = "force-dynamic";
 
@@ -24,22 +22,7 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
   if (!campaign) notFound();
 
   const trigger = campaign.zipCampaignTriggers[0]?.serviceTrigger ?? null;
-
-  // Monthly spend breakdown
-  const monthlySpend: { month: string; projected: number }[] = [];
-  let cursor = startOfMonth(new Date(campaign.startDate));
-  while (cursor <= new Date(campaign.scheduledEndDate)) {
-    const month = format(cursor, "yyyy-MM");
-    const projected = calculateProjectedMetaCostForMonth(
-      { startDate: campaign.startDate, scheduledEndDate: campaign.scheduledEndDate, dailyAdBudget: campaign.dailyAdBudget },
-      month
-    );
-    if (projected > 0) monthlySpend.push({ month, projected });
-    cursor = addMonths(cursor, 1);
-  }
-
   const days = daysRemaining(campaign.scheduledEndDate);
-  const totalProjectedMeta = monthlySpend.reduce((s, m) => s + m.projected, 0);
 
   return (
     <div className="space-y-6">
@@ -77,7 +60,7 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
               <div className="text-gray-600">{trigger.city}, {trigger.state} {trigger.zipCode}</div>
             </div>
             <div>
-              <div className="text-gray-500 text-xs mb-0.5">Service Date</div>
+              <div className="text-gray-500 text-xs mb-0.5">Added Date</div>
               <div className="font-medium text-gray-900">{formatDate(trigger.serviceDate)}</div>
             </div>
             <div>
@@ -94,7 +77,7 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
       )}
 
       {/* Campaign info cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <div className="text-xs text-gray-500 mb-1">Start Date</div>
           <div className="font-semibold text-gray-900">{formatDate(campaign.startDate)}</div>
@@ -114,11 +97,6 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
           <div className="font-semibold text-gray-900">${campaign.dailyAdBudget}/day</div>
           <div className="text-xs text-gray-400 mt-0.5">Meta ad spend</div>
         </div>
-        <div className="bg-white rounded-xl border border-gray-200 p-4">
-          <div className="text-xs text-gray-500 mb-1">Total Projected</div>
-          <div className="font-semibold text-gray-900">{formatCurrencyExact(totalProjectedMeta)}</div>
-          <div className="text-xs text-gray-400 mt-0.5">Meta only</div>
-        </div>
       </div>
 
       {/* Campaign name info */}
@@ -136,26 +114,6 @@ export default async function CampaignDetailPage({ params }: { params: { id: str
         </div>
       )}
 
-      {/* Monthly spend breakdown */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-        <h2 className="text-base font-semibold text-gray-800 mb-4">Projected Meta Spend by Month</h2>
-        {monthlySpend.length === 0 ? (
-          <p className="text-sm text-gray-400">No projected spend.</p>
-        ) : (
-          <div className="space-y-3 max-w-xs">
-            {monthlySpend.map((m) => (
-              <div key={m.month} className="flex items-center justify-between">
-                <div className="text-sm text-gray-700">{formatMonth(m.month)}</div>
-                <div className="text-sm font-semibold text-gray-900">{formatCurrencyExact(m.projected)}</div>
-              </div>
-            ))}
-            <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
-              <div className="text-sm font-medium text-gray-700">Total</div>
-              <div className="text-sm font-bold text-gray-900">{formatCurrencyExact(totalProjectedMeta)}</div>
-            </div>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
