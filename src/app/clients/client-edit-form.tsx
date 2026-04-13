@@ -33,6 +33,10 @@ interface MailingListConfig {
   neighborsCount: number;
   postcardCountPerNeighbor: number;
   costPerCard: number;
+  metaCampaignName: string | null;
+  metaAdSetName: string | null;
+  impressions: number;
+  clicks: number;
 }
 
 export function ClientEditForm({ client }: { client: Client }) {
@@ -72,6 +76,15 @@ export function ClientEditForm({ client }: { client: Client }) {
     costPerCard: "0.75",
   });
   const [addListError, setAddListError] = useState<string | null>(null);
+
+  // Inline editing state for existing list configs
+  const [editingListId, setEditingListId] = useState<string | null>(null);
+  const [editListForm, setEditListForm] = useState<{
+    metaCampaignName: string;
+    metaAdSetName: string;
+    impressions: string;
+    clicks: string;
+  }>({ metaCampaignName: "", metaAdSetName: "", impressions: "0", clicks: "0" });
 
   const router = useRouter();
 
@@ -174,6 +187,31 @@ export function ClientEditForm({ client }: { client: Client }) {
     await loadListConfigs();
   }
 
+  function startEditList(cfg: MailingListConfig) {
+    setEditingListId(cfg.id);
+    setEditListForm({
+      metaCampaignName: cfg.metaCampaignName ?? "",
+      metaAdSetName: cfg.metaAdSetName ?? "",
+      impressions: String(cfg.impressions),
+      clicks: String(cfg.clicks),
+    });
+  }
+
+  async function handleSaveListEdit(configId: string) {
+    await fetch(`/api/clients/${client.id}/mailing-lists/${configId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        metaCampaignName: editListForm.metaCampaignName || null,
+        metaAdSetName: editListForm.metaAdSetName || null,
+        impressions: Number(editListForm.impressions) || 0,
+        clicks: Number(editListForm.clicks) || 0,
+      }),
+    });
+    setEditingListId(null);
+    await loadListConfigs();
+  }
+
   async function handleRemoveList(configId: string) {
     if (!confirm("Remove this mailing list from this client?")) return;
     await fetch(`/api/clients/${client.id}/mailing-lists/${configId}`, { method: "DELETE" });
@@ -262,22 +300,90 @@ export function ClientEditForm({ client }: { client: Client }) {
             {!listConfigsLoading && (
               <div className="space-y-2">
                 {listConfigs.map((cfg) => (
-                  <div key={cfg.id} className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-center gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-gray-800 truncate">{cfg.thanksioListName}</div>
-                      <div className="text-xs text-gray-500 mt-0.5">
-                        {cfg.neighborsCount} neighbors · {cfg.postcardCountPerNeighbor} cards/neighbor · ${cfg.costPerCard.toFixed(2)}/card
-                        <span className="ml-2 text-gray-400">
-                          = {cfg.neighborsCount * cfg.postcardCountPerNeighbor} total · ${(cfg.neighborsCount * cfg.postcardCountPerNeighbor * cfg.costPerCard).toFixed(2)}
-                        </span>
+                  <div key={cfg.id} className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+                    <div className="px-4 py-3 flex items-center gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-gray-800 truncate">{cfg.thanksioListName}</div>
+                        <div className="text-xs text-gray-500 mt-0.5">
+                          {cfg.neighborsCount} neighbors · {cfg.postcardCountPerNeighbor} cards/neighbor · ${cfg.costPerCard.toFixed(2)}/card
+                          <span className="ml-2 text-gray-400">
+                            = {cfg.neighborsCount * cfg.postcardCountPerNeighbor} total · ${(cfg.neighborsCount * cfg.postcardCountPerNeighbor * cfg.costPerCard).toFixed(2)}
+                          </span>
+                        </div>
+                        {(cfg.metaCampaignName || cfg.metaAdSetName) && (
+                          <div className="text-xs text-blue-600 mt-0.5">
+                            Meta: {[cfg.metaCampaignName, cfg.metaAdSetName].filter(Boolean).join(" / ")}
+                            {(cfg.impressions > 0 || cfg.clicks > 0) && (
+                              <span className="ml-2 text-gray-500">
+                                {cfg.impressions.toLocaleString()} impressions · {cfg.clicks.toLocaleString()} clicks
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => editingListId === cfg.id ? setEditingListId(null) : startEditList(cfg)}
+                          className="text-xs text-blue-600 hover:text-blue-800"
+                        >
+                          {editingListId === cfg.id ? "Cancel" : "Edit Meta"}
+                        </button>
+                        <button
+                          onClick={() => handleRemoveList(cfg.id)}
+                          className="text-xs text-red-500 hover:text-red-700"
+                        >
+                          Remove
+                        </button>
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleRemoveList(cfg.id)}
-                      className="text-xs text-red-500 hover:text-red-700 shrink-0"
-                    >
-                      Remove
-                    </button>
+
+                    {editingListId === cfg.id && (
+                      <div className="border-t border-gray-100 px-4 py-3 bg-gray-50 space-y-3">
+                        <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Meta Ad Connection</div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <Field label="Meta Campaign Name">
+                            <input
+                              className={input}
+                              value={editListForm.metaCampaignName}
+                              onChange={(e) => setEditListForm((f) => ({ ...f, metaCampaignName: e.target.value }))}
+                              placeholder="e.g. Pest Control - Spring"
+                            />
+                          </Field>
+                          <Field label="Meta Ad Set Name">
+                            <input
+                              className={input}
+                              value={editListForm.metaAdSetName}
+                              onChange={(e) => setEditListForm((f) => ({ ...f, metaAdSetName: e.target.value }))}
+                              placeholder="e.g. Retargeting - Zip 90210"
+                            />
+                          </Field>
+                          <Field label="Impressions">
+                            <input
+                              className={input}
+                              type="number"
+                              min={0}
+                              value={editListForm.impressions}
+                              onChange={(e) => setEditListForm((f) => ({ ...f, impressions: e.target.value }))}
+                            />
+                          </Field>
+                          <Field label="Clicks">
+                            <input
+                              className={input}
+                              type="number"
+                              min={0}
+                              value={editListForm.clicks}
+                              onChange={(e) => setEditListForm((f) => ({ ...f, clicks: e.target.value }))}
+                            />
+                          </Field>
+                        </div>
+                        <button
+                          onClick={() => handleSaveListEdit(cfg.id)}
+                          className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
 

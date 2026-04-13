@@ -14,6 +14,10 @@ export async function PUT(
       neighborsCount: Number(body.neighborsCount) || 15,
       postcardCountPerNeighbor: Number(body.postcardCountPerNeighbor) || 3,
       costPerCard: Number(body.costPerCard) || 0.75,
+      metaCampaignName: body.metaCampaignName ?? undefined,
+      metaAdSetName: body.metaAdSetName ?? undefined,
+      impressions: body.impressions !== undefined ? Number(body.impressions) : undefined,
+      clicks: body.clicks !== undefined ? Number(body.clicks) : undefined,
     },
   });
   return NextResponse.json(record);

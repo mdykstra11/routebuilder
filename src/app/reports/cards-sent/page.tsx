@@ -37,14 +37,41 @@ export default async function CardsSentPage({
     orderBy: [{ clientId: "asc" }, { serviceDate: "asc" }],
   });
 
+  // Fetch mailing list configs for impression/click data
+  const mailingListConfigs = await prisma.clientMailingList.findMany({
+    where: clientId ? { clientId } : {},
+    select: {
+      clientId: true,
+      thanksioListId: true,
+      metaCampaignName: true,
+      metaAdSetName: true,
+      impressions: true,
+      clicks: true,
+    },
+  });
+  const mailingListMap = new Map(
+    mailingListConfigs.map((m) => [`${m.clientId}||${m.thanksioListId}`, m])
+  );
+
   // Group by client + mailing list
   const byClientList = new Map<
     string,
-    { clientName: string; mailingList: string; triggerCount: number; totalCards: number; costPerCard: number }
+    {
+      clientName: string;
+      mailingList: string;
+      triggerCount: number;
+      totalCards: number;
+      costPerCard: number;
+      metaCampaignName: string | null;
+      metaAdSetName: string | null;
+      impressions: number;
+      clicks: number;
+    }
   >();
   for (const t of triggers) {
     const listName = t.thanksioListName ?? "—";
     const key = `${t.clientId}||${listName}`;
+    const meta = mailingListMap.get(`${t.clientId}||${t.thanksioListId}`);
     const existing = byClientList.get(key);
     if (existing) {
       existing.triggerCount += 1;
@@ -56,6 +83,10 @@ export default async function CardsSentPage({
         triggerCount: 1,
         totalCards: t.totalPostcards,
         costPerCard: t.client.postcardUnitCost,
+        metaCampaignName: meta?.metaCampaignName ?? null,
+        metaAdSetName: meta?.metaAdSetName ?? null,
+        impressions: meta?.impressions ?? 0,
+        clicks: meta?.clicks ?? 0,
       });
     }
   }
@@ -67,6 +98,8 @@ export default async function CardsSentPage({
   const grandTotalCards = rows.reduce((s, r) => s + r.totalCards, 0);
   const grandTotalTriggers = rows.reduce((s, r) => s + r.triggerCount, 0);
   const grandTotalCost = rows.reduce((s, r) => s + r.totalCards * r.costPerCard, 0);
+  const grandTotalImpressions = rows.reduce((s, r) => s + r.impressions, 0);
+  const grandTotalClicks = rows.reduce((s, r) => s + r.clicks, 0);
 
   return (
     <div className="space-y-8">
@@ -101,30 +134,51 @@ export default async function CardsSentPage({
                 <th className="th">Customer</th>
                 <th className="th">Mailing List</th>
                 <th className="th text-right">Service Triggers</th>
-                <th className="th text-right">Total Cards Sent</th>
+                <th className="th text-right">Cards Sent</th>
                 <th className="th text-right">Cost / Card</th>
                 <th className="th text-right">Total Cost</th>
+                <th className="th text-right">Impressions</th>
+                <th className="th text-right">Clicks</th>
+                <th className="th text-right">CTR</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {rows.map((row, i) => (
-                <tr key={i} className="hover:bg-gray-50">
-                  <td className="table-cell font-medium text-gray-800">{row.clientName}</td>
-                  <td className="table-cell text-gray-600">{row.mailingList}</td>
-                  <td className="table-cell text-right text-gray-700">{row.triggerCount}</td>
-                  <td className="table-cell text-right text-gray-700">{row.totalCards.toLocaleString()}</td>
-                  <td className="table-cell text-right text-gray-600">{formatCurrencyExact(row.costPerCard)}</td>
-                  <td className="table-cell text-right font-semibold text-gray-900">
-                    {formatCurrencyExact(row.totalCards * row.costPerCard)}
-                  </td>
-                </tr>
-              ))}
+              {rows.map((row, i) => {
+                const ctr = row.impressions > 0 ? (row.clicks / row.impressions) * 100 : null;
+                return (
+                  <tr key={i} className="hover:bg-gray-50">
+                    <td className="table-cell font-medium text-gray-800">{row.clientName}</td>
+                    <td className="table-cell text-gray-600">
+                      <div>{row.mailingList}</div>
+                      {(row.metaCampaignName || row.metaAdSetName) && (
+                        <div className="text-xs text-blue-500 mt-0.5">
+                          {[row.metaCampaignName, row.metaAdSetName].filter(Boolean).join(" / ")}
+                        </div>
+                      )}
+                    </td>
+                    <td className="table-cell text-right text-gray-700">{row.triggerCount}</td>
+                    <td className="table-cell text-right text-gray-700">{row.totalCards.toLocaleString()}</td>
+                    <td className="table-cell text-right text-gray-600">{formatCurrencyExact(row.costPerCard)}</td>
+                    <td className="table-cell text-right font-semibold text-gray-900">
+                      {formatCurrencyExact(row.totalCards * row.costPerCard)}
+                    </td>
+                    <td className="table-cell text-right text-gray-700">{row.impressions > 0 ? row.impressions.toLocaleString() : "—"}</td>
+                    <td className="table-cell text-right text-gray-700">{row.clicks > 0 ? row.clicks.toLocaleString() : "—"}</td>
+                    <td className="table-cell text-right text-gray-600">{ctr !== null ? `${ctr.toFixed(2)}%` : "—"}</td>
+                  </tr>
+                );
+              })}
               <tr className="bg-gray-50 font-semibold border-t-2 border-gray-200">
                 <td colSpan={2} className="table-cell text-gray-700">Total</td>
                 <td className="table-cell text-right text-gray-700">{grandTotalTriggers}</td>
                 <td className="table-cell text-right text-gray-700">{grandTotalCards.toLocaleString()}</td>
                 <td className="table-cell text-right text-gray-400">—</td>
                 <td className="table-cell text-right text-gray-900">{formatCurrencyExact(grandTotalCost)}</td>
+                <td className="table-cell text-right text-gray-700">{grandTotalImpressions > 0 ? grandTotalImpressions.toLocaleString() : "—"}</td>
+                <td className="table-cell text-right text-gray-700">{grandTotalClicks > 0 ? grandTotalClicks.toLocaleString() : "—"}</td>
+                <td className="table-cell text-right text-gray-600">
+                  {grandTotalImpressions > 0 ? `${((grandTotalClicks / grandTotalImpressions) * 100).toFixed(2)}%` : "—"}
+                </td>
               </tr>
             </tbody>
           </table>
