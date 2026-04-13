@@ -37,19 +37,22 @@ export default async function CardsSentPage({
     orderBy: [{ clientId: "asc" }, { serviceDate: "asc" }],
   });
 
-  // Group by client
-  const byClient = new Map<
+  // Group by client + mailing list
+  const byClientList = new Map<
     string,
-    { name: string; triggerCount: number; totalCards: number; costPerCard: number }
+    { clientName: string; mailingList: string; triggerCount: number; totalCards: number; costPerCard: number }
   >();
   for (const t of triggers) {
-    const existing = byClient.get(t.clientId);
+    const listName = t.thanksioListName ?? "—";
+    const key = `${t.clientId}||${listName}`;
+    const existing = byClientList.get(key);
     if (existing) {
       existing.triggerCount += 1;
       existing.totalCards += t.totalPostcards;
     } else {
-      byClient.set(t.clientId, {
-        name: t.client.name,
+      byClientList.set(key, {
+        clientName: t.client.name,
+        mailingList: listName,
         triggerCount: 1,
         totalCards: t.totalPostcards,
         costPerCard: t.client.postcardUnitCost,
@@ -57,7 +60,10 @@ export default async function CardsSentPage({
     }
   }
 
-  const rows = Array.from(byClient.values()).sort((a, b) => a.name.localeCompare(b.name));
+  const rows = Array.from(byClientList.values()).sort((a, b) => {
+    const cmp = a.clientName.localeCompare(b.clientName);
+    return cmp !== 0 ? cmp : a.mailingList.localeCompare(b.mailingList);
+  });
   const grandTotalCards = rows.reduce((s, r) => s + r.totalCards, 0);
   const grandTotalTriggers = rows.reduce((s, r) => s + r.triggerCount, 0);
   const grandTotalCost = rows.reduce((s, r) => s + r.totalCards * r.costPerCard, 0);
@@ -87,12 +93,13 @@ export default async function CardsSentPage({
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
           <div className="px-5 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
             <span className="text-sm font-semibold text-gray-700">Summary by Customer</span>
-            <span className="text-xs text-gray-400">{rows.length} customer{rows.length !== 1 ? "s" : ""}</span>
+            <span className="text-xs text-gray-400">{rows.length} row{rows.length !== 1 ? "s" : ""}</span>
           </div>
           <table className="min-w-full divide-y divide-gray-100">
             <thead>
               <tr>
                 <th className="th">Customer</th>
+                <th className="th">Mailing List</th>
                 <th className="th text-right">Service Triggers</th>
                 <th className="th text-right">Total Cards Sent</th>
                 <th className="th text-right">Cost / Card</th>
@@ -100,9 +107,10 @@ export default async function CardsSentPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {rows.map((row) => (
-                <tr key={row.name} className="hover:bg-gray-50">
-                  <td className="table-cell font-medium text-gray-800">{row.name}</td>
+              {rows.map((row, i) => (
+                <tr key={i} className="hover:bg-gray-50">
+                  <td className="table-cell font-medium text-gray-800">{row.clientName}</td>
+                  <td className="table-cell text-gray-600">{row.mailingList}</td>
                   <td className="table-cell text-right text-gray-700">{row.triggerCount}</td>
                   <td className="table-cell text-right text-gray-700">{row.totalCards.toLocaleString()}</td>
                   <td className="table-cell text-right text-gray-600">{formatCurrencyExact(row.costPerCard)}</td>
@@ -112,7 +120,7 @@ export default async function CardsSentPage({
                 </tr>
               ))}
               <tr className="bg-gray-50 font-semibold border-t-2 border-gray-200">
-                <td className="table-cell text-gray-700">Total</td>
+                <td colSpan={2} className="table-cell text-gray-700">Total</td>
                 <td className="table-cell text-right text-gray-700">{grandTotalTriggers}</td>
                 <td className="table-cell text-right text-gray-700">{grandTotalCards.toLocaleString()}</td>
                 <td className="table-cell text-right text-gray-400">—</td>
